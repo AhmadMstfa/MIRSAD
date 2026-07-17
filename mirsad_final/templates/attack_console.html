@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<title>MIRSAD // RED TEAM ATTACK CONSOLE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0a0505;
+    --panel: #150808;
+    --panel-line: #2b1414;
+    --red: #ff3b3b;
+    --red-dim: #8f2626;
+    --amber: #ffb020;
+    --text: #f5d7d7;
+    --text-dim: #8f6d6d;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:'Rajdhani',sans-serif;overflow-x:hidden;}
+  .mono{font-family:'Share Tech Mono',monospace;}
+  .scanlines{position:fixed;inset:0;pointer-events:none;z-index:50;
+    background:repeating-linear-gradient(to bottom, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:overlay;}
+
+  header{display:flex;align-items:center;justify-content:space-between;
+    padding:18px 28px;border-bottom:1px solid var(--panel-line);
+    background:linear-gradient(180deg, #170a0a, transparent);}
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand .mark{width:38px;height:38px;border:2px solid var(--red);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;color:var(--red);font-weight:700;
+    box-shadow:0 0 14px rgba(255,59,59,0.35) inset, 0 0 10px rgba(255,59,59,0.25);}
+  .brand h1{font-size:22px;letter-spacing:3px;margin:0;font-weight:700;color:var(--red);}
+  .brand small{display:block;color:var(--text-dim);letter-spacing:2px;font-size:11px;}
+  .backlink{color:var(--text-dim);text-decoration:none;font-size:12px;letter-spacing:1px;
+    border:1px solid var(--panel-line);padding:8px 14px;border-radius:4px;}
+  .backlink:hover{border-color:var(--red);color:var(--red);}
+
+  main{padding:28px;max-width:1100px;margin:0 auto;}
+  .warning-banner{border:1px solid var(--red-dim);background:rgba(255,59,59,0.06);
+    padding:14px 18px;border-radius:6px;margin-bottom:26px;font-size:13px;
+    color:var(--text-dim);letter-spacing:.5px;}
+  .warning-banner b{color:var(--red);}
+
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;}
+  .card{background:var(--panel);border:1px solid var(--panel-line);border-radius:8px;
+    padding:22px;transition:all .2s;}
+  .card:hover{border-color:var(--red-dim);}
+  .card .tag{font-size:10px;letter-spacing:2px;color:var(--red);background:rgba(255,59,59,0.1);
+    padding:3px 10px;border-radius:10px;}
+  .card h3{font-size:19px;margin:14px 0 6px 0;letter-spacing:1px;}
+  .card p{font-size:13.5px;color:var(--text-dim);line-height:1.5;margin:0 0 12px 0;}
+  .card .proto{font-size:11px;color:#c98bff;background:rgba(122,79,176,0.1);
+    border:1px solid rgba(122,79,176,0.3);border-radius:5px;padding:6px 9px;margin-bottom:14px;
+    font-family:'Share Tech Mono',monospace;line-height:1.5;}
+  .card .detect-layers{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;}
+  .card .detect-layers span{font-size:9.5px;letter-spacing:.5px;padding:2px 8px;border-radius:8px;
+    font-family:'Share Tech Mono',monospace;}
+  .l-ml{color:#35f0d0;border:1px solid #1a8f7f;}
+  .l-rule{color:var(--amber);border:1px solid var(--amber);}
+  .l-anomaly{color:#c98bff;border:1px solid #7a4fb0;}
+  .card button{width:100%;padding:13px;border-radius:6px;border:1px solid var(--red-dim);
+    background:transparent;color:var(--red);font-family:'Rajdhani';font-weight:700;
+    font-size:14px;letter-spacing:2px;cursor:pointer;transition:all .15s;}
+  .card button:hover{background:rgba(255,59,59,0.1);}
+  .card.active{border-color:var(--red);box-shadow:0 0 24px rgba(255,59,59,0.12);}
+  .card.active button{background:var(--red);color:#1a0505;}
+  .status-pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;
+    color:var(--text-dim);letter-spacing:1px;margin-top:10px;}
+  .status-pill .d{width:7px;height:7px;border-radius:50%;background:var(--text-dim);}
+  .status-pill.running .d{background:var(--red);box-shadow:0 0 6px var(--red);animation:blink 1s infinite;}
+  .status-pill.failed .d{background:var(--amber);}
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:.3;}}
+
+  #recorderBox{margin-top:30px;padding:18px;border:1px dashed var(--panel-line);border-radius:8px;}
+  #recorderBox h4{margin:0 0 8px 0;font-size:13px;letter-spacing:2px;color:var(--text-dim);}
+  #recorderBox p{font-size:12.5px;color:var(--text-dim);margin:0;}
+  #recorderBox code{background:#000;padding:2px 6px;border-radius:4px;color:var(--red);}
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+
+<header>
+  <div class="brand">
+    <div class="mark">☠</div>
+    <div>
+      <h1>RED TEAM CONSOLE</h1>
+      <small>MIRSAD — ATTACK SIMULATION ONLY / NO DETECTION LOGIC HERE</small>
+    </div>
+  </div>
+  <a class="backlink mono" href="/">← BLUE TEAM DASHBOARD</a>
+</header>
+
+<main>
+  <div class="warning-banner mono">
+    <b>⚠ محاكاة هجوم فقط.</b> الشاشة دي مفصولة تماماً عن داشبورد الدفاع — أي زرار هنا
+    بيبعث هجوم حقيقي على قناة MAVLink منفصلة تجاه الطائرة، والداشبورد التاني (Blue Team)
+    هو اللي المفروض يكتشفه ويتصرف من غير ما يعرف إنك واقف قدام الشاشة دي.
+  </div>
+
+  <div class="grid" id="attackGrid">
+    <div class="card" data-attack="gps_spoofing">
+      <span class="tag mono">SCENARIO 1</span>
+      <h3>GPS SPOOFING</h3>
+      <p>حقن إحداثيات GPS مزيفة مبنية على داتا سيت حقيقي بدل الموقع الفعلي للطائرة.</p>
+      <div class="proto">MAVLink: GPS_INPUT حزم مزيفة كل 100ms عبر قناة الهجوم المنفصلة</div>
+      <div class="detect-layers"><span class="l-ml">Layer 1 · ML Classifier</span></div>
+      <button>ابدأ الهجوم</button>
+      <div class="status-pill mono"><span class="d"></span><span class="stateText">READY</span></div>
+    </div>
+
+    <div class="card" data-attack="signal_jamming">
+      <span class="tag mono">SCENARIO 2</span>
+      <h3>SIGNAL JAMMING</h3>
+      <p>إغراق قناة الاتصال وبث قيم إشارة متدهورة لمحاكاة فقدان الترددات.</p>
+      <div class="proto">MAVLink: RADIO_STATUS (RSSI منخفض/Noise عالي) + إغراق HEARTBEAT</div>
+      <div class="detect-layers"><span class="l-ml">Layer 1 · ML</span><span class="l-rule">Layer 2 · Rule (RSSI)</span><span class="l-ml" style="color:#7bd5ff;border-color:#2f7fb0;">Layer 4 · Protocol ML (Flooding)</span></div>
+      <button>ابدأ الهجوم</button>
+      <div class="status-pill mono"><span class="d"></span><span class="stateText">READY</span></div>
+    </div>
+
+    <div class="card" data-attack="command_injection">
+      <span class="tag mono">SCENARIO 3</span>
+      <h3>COMMAND INJECTION</h3>
+      <p>بث أمر هبوط إجباري غير موقّع رقمياً من محطة تحكم غير موثوقة.</p>
+      <div class="proto">MAVLink: COMMAND_LONG (MAV_CMD_NAV_LAND) بدون توقيع رقمي</div>
+      <div class="detect-layers"><span class="l-rule">Layer 2 · Rule (Mode Transition)</span><span class="l-ml" style="color:#7bd5ff;border-color:#2f7fb0;">Layer 4 · Protocol ML (Corruption/Suspension)</span></div>
+      <button>ابدأ الهجوم</button>
+      <div class="status-pill mono"><span class="d"></span><span class="stateText">READY</span></div>
+    </div>
+
+    <div class="card" data-attack="mavlink_flooding">
+      <span class="tag mono">SCENARIO 4</span>
+      <h3>MAVLINK FLOODING</h3>
+      <p>سيناريو طبقة البروتوكول للتدريب والعرض؛ لا يرسل أي هجوم حقيقي من لوحة التحكم.</p>
+      <div class="proto">DEMO DATA: repeated MAVLink HEARTBEAT bursts</div>
+      <div class="detect-layers"><span class="l-ml" style="color:#7bd5ff;border-color:#2f7fb0;">Layer 4 · Protocol ML</span></div>
+      <button disabled title="Demo dataset only">DEMO DATA ONLY</button>
+      <div class="status-pill mono"><span class="d"></span><span class="stateText">OFFLINE DEMO</span></div>
+    </div>
+  </div>
+
+  <div id="recorderBox" class="mono">
+    <h4>📼 تسجيل بيانات تدريب لهذا السيناريو (أولوية: Command Injection و Parameter Tampering)</h4>
+    <p>السيناريوهين دول لسه معندهمش داتا تدريب حقيقية لـ Layer 1 (Rule Engine بس هو اللي بيغطيهم دلوقتي).
+    شغّل الهجوم من هنا، وفي نفس الوقت على جهازك:<br>
+    <code>python record_scenario.py --attack-type command_injection --minutes 5</code><br>
+    <code>python record_scenario.py --attack-type parameter_tampering --minutes 5</code><br>
+    وبعدها: <code>python train_mirsad_ai.py</code> عشان يدمجهم في الموديل الأساسي.</p>
+  </div>
+</main>
+
+<script>
+document.querySelectorAll('.card').forEach(card => {
+  const name = card.dataset.attack;
+  const btn = card.querySelector('button');
+  const pill = card.querySelector('.status-pill');
+  const stateText = card.querySelector('.stateText');
+
+  btn.addEventListener('click', async () => {
+    const isActive = card.classList.contains('active');
+    const endpoint = `/api/attack/${name}/${isActive ? 'stop' : 'start'}`;
+    try {
+      const response = await fetch(endpoint, {method: 'POST'});
+      const result = await response.json();
+      if (!response.ok || result.error) {
+        throw new Error(result.error || 'تعذر تغيير حالة السيناريو');
+      }
+      // The server is the source of truth; pollStatus will also correct this
+      // state if the attack process subsequently fails.
+      card.classList.toggle('active', !isActive);
+      btn.textContent = !isActive ? 'إيقاف الهجوم' : 'ابدأ الهجوم';
+    } catch (error) {
+      stateText.textContent = 'ERROR: ' + error.message;
+      pill.classList.add('failed');
+    }
+  });
+});
+
+async function pollStatus(){
+  try{
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    document.querySelectorAll('.card').forEach(card => {
+      const name = card.dataset.attack;
+      const detail = data.attack_status ? data.attack_status[name] : null;
+      const pill = card.querySelector('.status-pill');
+      const stateText = card.querySelector('.stateText');
+      const isRunning = data.active_attacks.includes(name);
+
+      card.classList.toggle('active', isRunning);
+      pill.classList.remove('running', 'failed');
+
+      if (detail && detail.state === 'FAILED') {
+        pill.classList.add('failed');
+        stateText.textContent = 'FAILED: ' + (detail.error || 'unknown error');
+      } else if (isRunning) {
+        pill.classList.add('running');
+        stateText.textContent = 'RUNNING';
+      } else {
+        stateText.textContent = 'READY';
+      }
+    });
+  }catch(e){}
+}
+setInterval(pollStatus, 1500);
+pollStatus();
+</script>
+</body>
+</html>

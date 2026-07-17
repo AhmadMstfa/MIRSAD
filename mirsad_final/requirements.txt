@@ -1,0 +1,8 @@
+flask>=3.0
+pymavlink>=2.4
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.3
+joblib>=1.3
+scapy>=2.5        # .pcap/.pcapng parsing in ingest_all.py
+pyulog>=1.0        # .ulg parsing in ulog_to_training_csv.py / ingest_all.py

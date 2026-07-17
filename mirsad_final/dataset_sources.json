@@ -1,0 +1,10 @@
+{
+  "gps_spoofing": [
+    "D:/Hakathon/mirsad_project_8_/Mirsad_Data/incoming_datasets/gps_spoofing/Mirsad_Data/Merged"
+  ],
+  "command_injection": [],
+  "signal_jamming": [
+    "D:/Hakathon/mirsad_project_8_/Mirsad_Data/incoming_datasets/signal_jamming/UAVAttackData/Live GPS Spoofing and Jamming/GPS Jamming"
+  ],
+  "mavlink_flooding": []
+}

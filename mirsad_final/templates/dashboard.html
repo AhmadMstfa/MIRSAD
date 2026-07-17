@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<title>MIRSAD // Cyber-Defense Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #06090a;
+    --panel: #0c1416;
+    --panel-line: #16292b;
+    --cyan: #35f0d0;
+    --cyan-dim: #1a8f7f;
+    --amber: #ffb020;
+    --red: #ff3b3b;
+    --text: #d7f5ee;
+    --text-dim: #6d8f8a;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:'Rajdhani',sans-serif;overflow-x:hidden;}
+  .mono{font-family:'Share Tech Mono',monospace;}
+
+  .scanlines{position:fixed;inset:0;pointer-events:none;z-index:50;
+    background:repeating-linear-gradient(to bottom, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:overlay;}
+
+  header{display:flex;align-items:center;justify-content:space-between;
+    padding:16px 28px;border-bottom:1px solid var(--panel-line);
+    background:linear-gradient(180deg, #0a1315, transparent);}
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand .mark{width:38px;height:38px;border:2px solid var(--cyan);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;color:var(--cyan);font-weight:700;
+    box-shadow:0 0 14px rgba(53,240,208,0.35) inset, 0 0 10px rgba(53,240,208,0.25);}
+  .brand h1{font-size:22px;letter-spacing:3px;margin:0;font-weight:700;}
+  .brand small{display:block;color:var(--text-dim);letter-spacing:2px;font-size:11px;}
+  .header-right{display:flex;align-items:center;gap:22px;}
+  #linkStatus{display:flex;align-items:center;gap:8px;font-size:13px;letter-spacing:1px;}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--red);
+    box-shadow:0 0 8px var(--red);animation:pulse 1.4s infinite;}
+  .dot.ok{background:var(--cyan);box-shadow:0 0 8px var(--cyan);}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+  #uptime{font-size:12px;color:var(--text-dim);letter-spacing:1px;}
+
+  main{display:grid;grid-template-columns:290px 1fr 340px;gap:1px;
+    background:var(--panel-line);min-height:calc(100vh - 70px);}
+  section{background:var(--panel);padding:18px;}
+  .eyebrow{font-size:11px;letter-spacing:3px;color:var(--cyan-dim);margin:0 0 14px 0;
+    text-transform:uppercase;border-bottom:1px solid var(--panel-line);padding-bottom:8px;
+    display:flex;justify-content:space-between;align-items:center;}
+
+  .tele-row{display:flex;justify-content:space-between;padding:7px 0;
+    border-bottom:1px dashed rgba(53,240,208,0.08);font-size:14px;}
+  .tele-row span:first-child{color:var(--text-dim);letter-spacing:1px;}
+  .tele-row span:last-child{color:var(--cyan);}
+  .tele-row.warn span:last-child{color:var(--amber);}
+  .tele-row.crit span:last-child{color:var(--red);}
+
+  /* Radar signature element */
+  .radar-wrap{position:relative;width:100%;aspect-ratio:1/1;max-width:380px;margin:0 auto;
+    border-radius:50%;background:radial-gradient(circle, #08201d 0%, #04100e 70%, #020806 100%);
+    border:1px solid var(--panel-line);box-shadow:0 0 40px rgba(53,240,208,0.06) inset;
+    transition:box-shadow .4s;}
+  .radar-wrap.alert{box-shadow:0 0 50px rgba(255,59,59,0.18) inset;border-color:rgba(255,59,59,0.3);}
+  .radar-wrap::before, .radar-wrap::after{content:'';position:absolute;inset:0;border-radius:50%;}
+  .radar-ring{position:absolute;border:1px solid rgba(53,240,208,0.15);border-radius:50%;}
+  .radar-sweep{position:absolute;inset:0;border-radius:50%;overflow:hidden;
+    animation:sweep 3.2s linear infinite;transform-origin:50% 50%;}
+  .radar-sweep::before{content:'';position:absolute;top:0;left:50%;width:50%;height:50%;
+    background:conic-gradient(from 0deg, rgba(53,240,208,0.35), transparent 35%);
+    transform-origin:0% 100%;}
+  .radar-wrap.alert .radar-sweep::before{background:conic-gradient(from 0deg, rgba(255,59,59,0.45), transparent 35%);}
+  @keyframes sweep{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+  .drone-blip{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--cyan);
+    box-shadow:0 0 12px var(--cyan);top:50%;left:50%;transform:translate(-50%,-50%);
+    transition:top .5s linear, left .5s linear;}
+  .radar-wrap.alert .drone-blip{background:var(--red);box-shadow:0 0 14px var(--red);}
+  .radar-center-label{position:absolute;bottom:-26px;left:0;right:0;text-align:center;
+    color:var(--text-dim);font-size:11px;letter-spacing:2px;}
+
+  .ai-status{margin-top:34px;padding:16px;border:1px solid var(--panel-line);border-radius:6px;
+    text-align:center;transition:all .3s;}
+  .ai-status.safe{border-color:var(--cyan-dim);background:rgba(53,240,208,0.04);}
+  .ai-status.alert{border-color:var(--red);background:rgba(255,59,59,0.08);
+    animation:flash 1s infinite;}
+  @keyframes flash{0%,100%{background:rgba(255,59,59,0.08);}50%{background:rgba(255,59,59,0.18);}}
+  .ai-status .label{font-size:11px;letter-spacing:2px;color:var(--text-dim);}
+  .ai-status .value{font-size:19px;font-weight:700;margin-top:6px;}
+  .ai-status .subvalue{font-size:11px;margin-top:6px;color:var(--text-dim);letter-spacing:.5px;}
+  .ai-status.safe .value{color:var(--cyan);}
+  .ai-status.alert .value{color:var(--red);}
+  .layer-tag{display:inline-block;font-size:9px;letter-spacing:1px;padding:2px 7px;
+    border-radius:8px;margin-top:8px;background:var(--panel-line);color:var(--text-dim);}
+  .layer-tag.ml{color:var(--cyan);border:1px solid var(--cyan-dim);}
+  .layer-tag.protocol_ml{color:#7bd5ff;border:1px solid #2f7fb0;}
+  .layer-tag.rule{color:var(--amber);border:1px solid var(--amber);}
+  .layer-tag.anomaly{color:#c98bff;border:1px solid #7a4fb0;}
+
+  .stat-row{display:flex;gap:10px;margin-top:14px;}
+  .stat-box{flex:1;background:#0a1517;border:1px solid var(--panel-line);border-radius:6px;
+    padding:10px;text-align:center;}
+  .stat-box .n{font-size:20px;font-weight:700;color:var(--cyan);}
+  .stat-box .l{font-size:9px;color:var(--text-dim);letter-spacing:1px;margin-top:2px;}
+
+  #cmLog{margin-top:16px;max-height:200px;overflow-y:auto;font-size:12px;}
+  #cmLog .entry{padding:8px;border-left:2px solid var(--cyan-dim);margin-bottom:6px;
+    background:rgba(53,240,208,0.03);}
+  #cmLog .entry.auto{border-left-color:var(--amber);}
+  #cmLog .entry b{color:var(--cyan);display:block;font-size:12.5px;}
+  #cmLog .entry.auto b{color:var(--amber);}
+  #cmLog .entry span{color:var(--text-dim);}
+
+  /* Decision Required overlay panel */
+  #decisionPanel{display:none;margin-top:16px;border:1px solid var(--red);border-radius:8px;
+    background:rgba(255,59,59,0.06);padding:16px;animation:decisionPulse 1.6s infinite;}
+  @keyframes decisionPulse{0%,100%{box-shadow:0 0 0 rgba(255,59,59,0);}50%{box-shadow:0 0 22px rgba(255,59,59,0.25);}}
+  #decisionPanel .dTitle{font-size:13px;letter-spacing:2px;color:var(--red);font-weight:700;
+    display:flex;justify-content:space-between;align-items:center;}
+  #decisionPanel .dReason{font-size:11.5px;color:var(--text-dim);margin:8px 0 12px 0;line-height:1.5;}
+  #decisionPanel .countdown-wrap{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+  #decisionPanel .countdown-bar{flex:1;height:6px;background:#1a0505;border-radius:3px;overflow:hidden;}
+  #decisionPanel .countdown-fill{height:100%;background:var(--red);width:100%;transition:width .3s linear;}
+  #decisionPanel .countdown-num{font-size:13px;color:var(--red);min-width:34px;text-align:right;}
+  .decision-btn{display:block;width:100%;text-align:right;background:#150808;
+    border:1px solid var(--panel-line);color:var(--text);padding:10px 12px;border-radius:6px;
+    margin-bottom:8px;cursor:pointer;font-family:'Rajdhani';font-size:13.5px;letter-spacing:.5px;
+    transition:all .15s;}
+  .decision-btn:hover{border-color:var(--red);background:rgba(255,59,59,0.1);}
+  .decision-btn.default-opt{border-color:var(--amber);}
+  .decision-btn.default-opt::after{content:' (افتراضي)';color:var(--amber);font-size:11px;}
+
+  a.consolelink{display:block;text-align:center;margin-top:18px;
+       padding:12px;border:1px solid var(--panel-line);border-radius:6px;color:var(--text-dim);
+       text-decoration:none;font-size:13px;letter-spacing:1px;transition:all .15s;}
+  a.consolelink:hover{border-color:var(--red);color:var(--red);}
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+
+<header>
+  <div class="brand">
+    <div class="mark">م</div>
+    <div>
+      <h1>MIRSAD <span style="color:var(--cyan-dim);font-weight:500;">| مِرصاد</span></h1>
+      <small>INTEGRATED CYBER-DEFENSE SHIELD — MODULE 1 : UAV SECURITY</small>
+    </div>
+  </div>
+  <div class="header-right">
+    <span id="uptime" class="mono">SESSION: 00:00:00</span>
+    <div id="linkStatus"><span class="dot" id="linkDot"></span><span id="linkText" class="mono">LINK: SEARCHING...</span></div>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT: Telemetry -->
+  <section>
+    <p class="eyebrow">Live Telemetry</p>
+    <div class="mono" id="telemetryBox">
+      <div class="tele-row"><span>LATITUDE</span><span id="t_lat">0.000000</span></div>
+      <div class="tele-row"><span>LONGITUDE</span><span id="t_lon">0.000000</span></div>
+      <div class="tele-row"><span>ALTITUDE</span><span id="t_alt">0.00 m</span></div>
+      <div class="tele-row"><span>GROUNDSPEED</span><span id="t_gs">0.00 m/s</span></div>
+      <div class="tele-row"><span>HEADING</span><span id="t_hdg">0.0°</span></div>
+      <div class="tele-row"><span>BATTERY</span><span id="t_batt">--%</span></div>
+      <div class="tele-row"><span>GPS SATS</span><span id="t_sats">0</span></div>
+      <div class="tele-row"><span>GPS HDOP</span><span id="t_hdop">0.0</span></div>
+      <div class="tele-row"><span>RADIO RSSI</span><span id="t_rssi">0</span></div>
+      <div class="tele-row"><span>FLIGHT MODE</span><span id="t_mode">--</span></div>
+      <div class="tele-row"><span>ARMED</span><span id="t_armed">NO</span></div>
+      <div class="tele-row"><span>WPNAV_SPEED</span><span id="t_wpnav">--</span></div>
+      <div class="tele-row"><span>FENCE</span><span id="t_fence">--</span></div>
+    </div>
+    <p class="eyebrow" style="margin-top:20px;">Session Stats</p>
+    <div class="stat-row">
+      <div class="stat-box"><div class="n" id="s_attacks">0</div><div class="l">EVENTS DETECTED</div></div>
+      <div class="stat-box"><div class="n" id="s_responses">0</div><div class="l">RESPONSES FIRED</div></div>
+    </div>
+  </section>
+
+  <!-- CENTER: Radar + AI status -->
+  <section style="display:flex;flex-direction:column;align-items:center;justify-content:flex-start;">
+    <p class="eyebrow" style="align-self:flex-start;width:100%;">Tactical Radar</p>
+    <div class="radar-wrap" id="radarWrap">
+      <div class="radar-ring" style="inset:12%;"></div>
+      <div class="radar-ring" style="inset:32%;"></div>
+      <div class="radar-ring" style="inset:52%;"></div>
+      <div class="radar-sweep"></div>
+      <div class="drone-blip" id="blip"></div>
+      <div class="radar-center-label mono">SITL // AUTOPILOT LINK</div>
+    </div>
+
+    <div class="ai-status safe" id="aiStatus" style="width:100%;max-width:380px;">
+      <div class="label mono">AI THREAT ASSESSMENT</div>
+      <div class="value" id="aiValue">MONITORING...</div>
+      <div class="subvalue" id="aiSub"></div>
+      <span class="layer-tag" id="aiLayerTag" style="display:none;"></span>
+    </div>
+
+    <!-- Decision Required panel -->
+    <div id="decisionPanel" style="width:100%;max-width:380px;">
+      <div class="dTitle mono">
+        <span>⚠ قرار مطلوب</span>
+        <span id="dAttackType">--</span>
+      </div>
+      <div class="dReason mono" id="dReason">--</div>
+      <div class="countdown-wrap">
+        <div class="countdown-bar"><div class="countdown-fill" id="dFill"></div></div>
+        <div class="countdown-num mono" id="dSeconds">--</div>
+      </div>
+      <div id="dOptions"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: System Health + countermeasures -->
+  <section>
+    <p class="eyebrow">System Health</p>
+    <div class="mono" id="healthBox">
+      <div class="tele-row"><span>MAVLINK LINK</span><span id="h_link">--</span></div>
+      <div class="tele-row"><span>AI ENGINE (L1)</span><span id="h_ai">--</span></div>
+      <div class="tele-row"><span>AI MODE</span><span id="h_ai_mode">--</span></div>
+      <div class="tele-row"><span>PROTOCOL LAYER (L4)</span><span id="h_proto">--</span></div>
+      <div class="tele-row"><span>ACTIVE ATTACKS</span><span id="h_attacks">0</span></div>
+    </div>
+
+    <a href="/attack-console" target="_blank" class="consolelink">
+      ☠ فتح شاشة الـ Red Team (منفصلة)
+    </a>
+
+    <p class="eyebrow" style="margin-top:22px;">Countermeasure Log</p>
+    <div id="cmLog"><div class="entry"><span>لسه مفيش إجراءات دفاعية اتنفذت.</span></div></div>
+  </section>
+</main>
+
+<script>
+const linkDot = document.getElementById('linkDot');
+const linkText = document.getElementById('linkText');
+const blip = document.getElementById('blip');
+const radarWrap = document.getElementById('radarWrap');
+const aiStatus = document.getElementById('aiStatus');
+const aiValue = document.getElementById('aiValue');
+const aiSub = document.getElementById('aiSub');
+const aiLayerTag = document.getElementById('aiLayerTag');
+const cmLog = document.getElementById('cmLog');
+const decisionPanel = document.getElementById('decisionPanel');
+
+let firstFix = null;
+let sessionStart = Date.now();
+let detectedCount = 0;
+let lastDetectedFlag = false;
+let responsesCount = 0;
+let lastLogLen = 0;
+let countdownTimer = null;
+
+function fmt(n, d=6){ return Number(n||0).toFixed(d); }
+
+setInterval(() => {
+  const s = Math.floor((Date.now() - sessionStart) / 1000);
+  const hh = String(Math.floor(s/3600)).padStart(2,'0');
+  const mm = String(Math.floor((s%3600)/60)).padStart(2,'0');
+  const ss = String(s%60).padStart(2,'0');
+  document.getElementById('uptime').textContent = `SESSION: ${hh}:${mm}:${ss}`;
+}, 1000);
+
+function updateTelemetry(t){
+  document.getElementById('t_lat').textContent = fmt(t.latitude_deg,6);
+  document.getElementById('t_lon').textContent = fmt(t.longitude_deg,6);
+  document.getElementById('t_alt').textContent = fmt(t.altitude,2) + ' m';
+  document.getElementById('t_gs').textContent = fmt(t.groundspeed,2) + ' m/s';
+  document.getElementById('t_hdg').textContent = fmt(t.heading,1) + '°';
+  document.getElementById('t_batt').textContent = fmt(t.battery_remaining,0) + '%';
+  document.getElementById('t_sats').textContent = t.satellites_visible;
+  document.getElementById('t_hdop').textContent = fmt(t.hdop,1);
+  document.getElementById('t_rssi').textContent = t.radio_rssi;
+  document.getElementById('t_mode').textContent = t.mode || '--';
+  document.getElementById('t_armed').textContent = t.armed ? 'YES' : 'NO';
+  document.getElementById('t_wpnav').textContent = (t.param_wpnav_speed ?? '--');
+  document.getElementById('t_fence').textContent = t.param_fence_enable === null || t.param_fence_enable === undefined
+    ? '--' : (t.param_fence_enable > 0 ? 'ON' : 'OFF ⚠');
+
+  if (t.latitude_deg && t.longitude_deg) {
+    if (!firstFix) firstFix = {lat: t.latitude_deg, lon: t.longitude_deg};
+    const dx = (t.longitude_deg - firstFix.lon) * 4000;
+    const dy = (t.latitude_deg - firstFix.lat) * -4000;
+    const left = Math.max(6, Math.min(94, 50 + dx));
+    const top = Math.max(6, Math.min(94, 50 + dy));
+    blip.style.left = left + '%';
+    blip.style.top = top + '%';
+  }
+}
+
+function updatePrediction(p){
+  const detected = !!p.attack_detected;
+  radarWrap.classList.toggle('alert', detected);
+
+  if (detected){
+    aiStatus.className = 'ai-status alert';
+    aiValue.textContent = '🚨 ' + (p.attack_type_ar || (p.attack_type || 'ATTACK').toUpperCase());
+    aiSub.textContent = p.reason || '';
+    if (p.source){
+      aiLayerTag.style.display = 'inline-block';
+      aiLayerTag.className = 'layer-tag ' + p.source;
+      const labels = {ml:'LAYER 1 — ML CLASSIFIER (تليمتري)', protocol_ml:'LAYER 4 — PROTOCOL MODEL (تسلسل MAVLink)', rule:'LAYER 2/3 — RULE ENGINE', anomaly:'LAYER 2 — ANOMALY MODEL'};
+      aiLayerTag.textContent = labels[p.source] || p.source.toUpperCase();
+    } else {
+      aiLayerTag.style.display = 'none';
+    }
+    if (!lastDetectedFlag){ detectedCount++; document.getElementById('s_attacks').textContent = detectedCount; }
+  } else {
+    aiStatus.className = 'ai-status safe';
+    aiValue.textContent = '✅ FLIGHT NORMAL';
+    aiSub.textContent = '';
+    aiLayerTag.style.display = 'none';
+  }
+  lastDetectedFlag = detected;
+}
+
+function updateDecision(d){
+  if (!d){
+    decisionPanel.style.display = 'none';
+    return;
+  }
+  decisionPanel.style.display = 'block';
+  document.getElementById('dAttackType').textContent = d.attack_type_ar || d.attack_type;
+  document.getElementById('dReason').textContent = d.reason || '';
+
+  const total = d.deadline - d.created_at;
+  const remaining = d.remaining_seconds;
+  const pct = Math.max(0, Math.min(100, (remaining / total) * 100));
+  document.getElementById('dFill').style.width = pct + '%';
+  document.getElementById('dSeconds').textContent = remaining.toFixed(1) + 's';
+
+  const optionsBox = document.getElementById('dOptions');
+  if (optionsBox.dataset.forAttack !== d.attack_type + d.created_at){
+    optionsBox.dataset.forAttack = d.attack_type + d.created_at;
+    optionsBox.innerHTML = d.options.map(o => `
+      <button class="decision-btn mono ${o.default ? 'default-opt' : ''}" data-id="${o.id}">${o.label}</button>
+    `).join('');
+    optionsBox.querySelectorAll('.decision-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        optionsBox.querySelectorAll('.decision-btn').forEach(b => b.disabled = true);
+        await fetch('/api/decision/' + btn.dataset.id, {method:'POST'});
+      });
+    });
+  }
+}
+
+function renderLog(log){
+  if (!log || !log.length) return;
+  if (log.length === lastLogLen) return;
+  responsesCount = log.length;
+  document.getElementById('s_responses').textContent = responsesCount;
+  lastLogLen = log.length;
+  cmLog.innerHTML = log.slice().reverse().map(e => `
+    <div class="entry ${e.auto ? 'auto' : ''}">
+      <b>${e.action}${e.auto ? ' (تلقائي)' : ' (يدوي)'}</b>
+      <span>${e.detail}</span>
+    </div>
+  `).join('');
+}
+
+const evtSource = new EventSource('/stream');
+evtSource.onmessage = function(e){
+  const data = JSON.parse(e.data);
+  linkDot.className = 'dot' + (data.connected ? ' ok' : '');
+  linkText.textContent = 'LINK: ' + (data.connected ? 'SECURE / TELEMETRY ACTIVE' : 'SEARCHING...');
+  updateTelemetry(data.telemetry);
+  updatePrediction(data.prediction);
+  updateDecision(data.pending_decision);
+  renderLog(data.countermeasure_log);
+};
+evtSource.onerror = function(){
+  linkDot.classList.remove('ok');
+  linkText.textContent = 'LINK: DISCONNECTED FROM SERVER';
+};
+
+async function pollStatus(){
+  try{
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    document.getElementById('h_link').textContent = data.connected ? 'CONNECTED' : 'SEARCHING...';
+    document.getElementById('h_ai').textContent = data.ai_ready ? 'LOADED' : 'NOT LOADED';
+    document.getElementById('h_ai_mode').textContent = data.ai_multiclass ? 'MULTI-CLASS' : 'BINARY';
+    document.getElementById('h_proto').textContent = data.protocol_layer_ready ? 'LOADED' : 'NOT LOADED';
+    document.getElementById('h_attacks').textContent = data.active_attacks.length;
+  }catch(err){}
+}
+setInterval(pollStatus, 2000);
+pollStatus();
+</script>
+</body>
+</html>
