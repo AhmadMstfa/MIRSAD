@@ -101,22 +101,27 @@ class MirsadCountermeasures:
     # ------------------------------------------------------------------
     # Command injection
     # ------------------------------------------------------------------
-    def cmd_signing_enforce(self):
-        """Turn on MAVLink signing, so unsigned commands are refused.
+    def cmd_lock_to_gcs(self):
+        """Accept commands only from the ground station's system ID.
 
-        MAV_OPTIONS=1 asks the autopilot to require signed packets. Whether it
-        takes effect depends on the firmware build, so the log says what was
-        sent, not what the vehicle did with it.
+        ArduPilot's MAV_OPTIONS bit 0 makes a channel accept only MAVLink
+        messages from SYSID_GCS (ArduPilot "MAVLink configuration" docs). It
+        stops a second station that uses a different system ID. It is NOT
+        MAVLink2 signing: an attacker who copies the GCS system ID (255 by
+        default, which pymavlink also uses) still gets through, and only
+        signing stops that. Signing is set up with a shared key
+        (SETUP_SIGNING), which is on the roadmap.
         """
         try:
             self._param_set('MAV_OPTIONS', 1.0)
             return self._record(
-                "ENFORCE MAVLINK SIGNING",
-                "MAV_OPTIONS=1 sent; unsigned commands are refused if the firmware supports signing",
+                "LOCK COMMANDS TO GCS ID",
+                "MAV_OPTIONS=1 sent: the vehicle accepts commands only from SYSID_GCS. "
+                "Stops a station with another system ID; a spoofed ID needs MAVLink2 signing",
                 True
             )
         except Exception as e:
-            return self._record("SIGNING ENFORCEMENT FAILED", str(e), False)
+            return self._record("GCS LOCK FAILED", str(e), False)
 
     def cmd_hold_position(self):
         """Freeze in place until the command source is verified."""
@@ -197,8 +202,15 @@ class MirsadCountermeasures:
                 {'id': 'monitor_only', 'label': 'Monitor only', 'default': False, 'fn': self.monitor_only},
             ],
             'command_injection': [
-                {'id': 'cmd_signing_enforce', 'label': 'Enforce MAVLink signing', 'default': True, 'fn': self.cmd_signing_enforce},
+                {'id': 'cmd_lock_to_gcs', 'label': 'Accept commands only from the GCS system ID', 'default': True, 'fn': self.cmd_lock_to_gcs},
                 {'id': 'cmd_hold_position', 'label': 'Hold position (LOITER)', 'default': False, 'fn': self.cmd_hold_position},
+                {'id': 'monitor_only', 'label': 'Monitor only', 'default': False, 'fn': self.monitor_only},
+            ],
+            # A flood eats the link's bandwidth and the autopilot's CPU. Holding
+            # position keeps the vehicle predictable while the link is degraded.
+            'mavlink_flooding': [
+                {'id': 'jamming_loiter_lock', 'label': 'Hold in LOITER until the flood stops', 'default': True, 'fn': self.jamming_loiter_lock},
+                {'id': 'jamming_rtl', 'label': 'Precautionary RTL', 'default': False, 'fn': self.jamming_rtl},
                 {'id': 'monitor_only', 'label': 'Monitor only', 'default': False, 'fn': self.monitor_only},
             ],
             'parameter_tampering': [

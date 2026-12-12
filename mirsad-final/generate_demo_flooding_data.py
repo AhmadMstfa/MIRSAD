@@ -1,6 +1,7 @@
 """Write the synthetic MAVLink flooding sequence used for scenario 4.
 
-There is no public capture for MAVLink flooding, so this is generated: normal
+Layer 4 now trains on real HITL flood captures (heartbeat, ping and request
+floods from the GUIDE/HCRL dataset). This script is kept for demos only: normal
 background traffic with heartbeat bursts mixed in. It is demo data and the
 README says so. Replace it with a real capture when one is available.
 """
@@ -8,7 +9,9 @@ from pathlib import Path
 import numpy as np
 
 rng = np.random.default_rng(42)
-out = Path("Mirsad_Data/incoming_datasets/mavlink_flooding")
+# Written outside incoming_datasets/ so it never ends up in training: the real
+# HITL flood captures (GUIDE/HCRL) in incoming_datasets/mavlink_flooding/ do that.
+out = Path("Mirsad_Data/demo_only")
 out.mkdir(parents=True, exist_ok=True)
 # MAVLink HEARTBEAT is ID 0.  Short background traffic plus repeated bursts
 # represents a traffic-rate/flooding signature for the controlled demo.

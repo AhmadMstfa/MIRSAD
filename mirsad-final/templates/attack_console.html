@@ -145,7 +145,7 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
         <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
       <p class="desc">Replaces the vehicle's position with recorded GPS_INPUT coordinates.</p>
       <div class="vector"><b>GPS_INPUT</b> / 10 Hz / unsigned</div>
-      <div class="lays"><span>L1 TELEMETRY</span></div>
+      <div class="lays"><span>L1 TELEMETRY</span><span>L3 GNSS RULE</span></div>
       <div class="state mono"></div>
       <div class="act"><button type="button">Start attack</button></div>
     </article>
@@ -182,9 +182,9 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
 
     <article class="card wide">
       <div class="ch"><span class="idx">05</span><h3>MAVLink Flooding</h3></div>
-      <p class="desc">Synthetic message-ID sequence used to train and test Layer 4. Training data only, not a live scenario.</p>
+      <p class="desc">Real heartbeat, ping and request floods captured in a hardware-in-the-loop setup (public GUIDE/HCRL dataset) train Layer 4. The heartbeat flood inside scenario 02 is what it catches live.</p>
       <div class="wmeta">
-        <span class="vector"><b>DATASET</b> / no injection</span>
+        <span class="vector"><b>DATASET</b> / HITL captures / no separate injection</span>
         <span class="lays"><span>L4 PROTOCOL</span></span>
         <span class="pill mono"><span class="d"></span><span class="st">DATASET</span></span>
       </div>

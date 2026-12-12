@@ -2,6 +2,11 @@
 
 Each class is sampled down to the same cap, otherwise the GPS dataset, which
 is much larger than the rest, drowns out normal and jamming.
+
+Only LAYER1_FEATURES are used (see derived_features.py). Training on every
+column let the model identify each dataset by its location instead of the
+attack. The accuracy printed here is a random row split, which flatters any
+time series; evaluate_models.py gives the honest per-flight numbers.
 """
 import argparse
 import glob
@@ -16,6 +21,7 @@ from sklearn.metrics import accuracy_score, classification_report
 from sklearn.model_selection import train_test_split
 
 from config import PROCESSED_ROOT
+from derived_features import LAYER1_FEATURES, add_derived_columns
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -23,7 +29,6 @@ if hasattr(sys.stdout, "reconfigure"):
 CLASS_FOLDERS = {"normal_baseline": 0, "gps_spoofing": 1, "signal_jamming": 2,
                  "command_injection": 3, "mavlink_flooding": 4,
                  "parameter_tampering": 5}
-NON_FEATURES = {"time_usec", "timestamp", "attack_enabled", "attack_type", "source_file"}
 
 
 def load_class(folder, class_id, cap):
@@ -64,8 +69,8 @@ def main():
     if not frames:
         raise SystemExit("No processed telemetry CSV files found.")
 
-    raw = pd.concat(frames, ignore_index=True)
-    feature_columns = [c for c in raw.columns if c not in NON_FEATURES]
+    raw = add_derived_columns(pd.concat(frames, ignore_index=True))
+    feature_columns = list(LAYER1_FEATURES)
     numeric = raw[feature_columns].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0)
     X, y = numeric.astype(np.float32).values, raw["attack_type"].astype(int).values
     classes = np.unique(y)
@@ -76,7 +81,8 @@ def main():
         min_samples_leaf=3, class_weight="balanced_subsample", n_jobs=-1, random_state=42)
     model.fit(X_train, y_train)
     pred = model.predict(X_test)
-    print(f"Telemetry validation accuracy: {accuracy_score(y_test, pred):.2%}")
+    print(f"Telemetry accuracy on a random row split (optimistic): {accuracy_score(y_test, pred):.2%}")
+    print("For per-flight numbers run: python evaluate_models.py")
     print(classification_report(y_test, pred, zero_division=0))
     normal = X_train[y_train == 0]
     anomaly = None
