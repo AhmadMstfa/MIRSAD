@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<title>MIRSAD / Red Team Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#090b0c;
+  --surface:#0e1112;
+  --surface-2:#121617;
+  --line:#1b2022;
+  --line-2:#272d30;
+  --ink:#dde3e4;
+  --ink-2:#96a1a3;
+  --ink-3:#5f6b6d;
+  --accent:#86b0ab;
+  --red:#c4554d;
+  --amber:#c9a227;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+  font-family:var(--sans);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;}
+
+.hdr{display:flex;align-items:center;gap:24px;padding:0 22px;height:58px;
+  border-bottom:1px solid var(--line);background:var(--surface);}
+.brand{display:flex;align-items:baseline;gap:14px;min-width:0;}
+.brand .wm{font-size:15px;font-weight:600;letter-spacing:.34em;color:var(--ink);}
+.brand .sub{font-size:10px;letter-spacing:.16em;color:var(--red);text-transform:uppercase;
+  border-left:1px solid var(--line-2);padding-left:14px;white-space:nowrap;}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:22px;flex:0 0 auto;}
+.meta{display:flex;flex-direction:column;gap:2px;text-align:right;}
+.meta .k{font-size:9px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;}
+.meta .v{font-size:12px;color:var(--ink-2);}
+.back{text-decoration:none;color:var(--ink-2);border:1px solid var(--line-2);background:var(--surface-2);
+  padding:8px 12px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;}
+.back:hover{border-color:var(--accent);color:var(--ink);}
+
+main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
+.bar{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);
+  border:1px solid var(--line);margin-bottom:22px;}
+.bar div{background:var(--surface-2);padding:11px 14px;}
+.bar .k{font-size:9px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;}
+.bar .v{font-size:16px;margin-top:3px;color:var(--ink);}
+.bar .v.warn{color:var(--amber);}
+.bar .v.bad{color:var(--red);}
+
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);
+  border:1px solid var(--line);}
+.card{background:var(--surface);padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;}
+.card.wide{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:22px;
+  flex-wrap:wrap;background:var(--surface-2);}
+.card.wide .ch{flex:0 0 auto;}
+.card.wide h3{font-size:13px;letter-spacing:.08em;}
+.card.wide .desc{flex:1 1 300px;min-height:0;margin:0;}
+.card.wide .wmeta{display:flex;align-items:center;gap:14px;flex:0 0 auto;}
+.card.wide .vector{white-space:nowrap;}
+.card.wide .lays{display:inline-flex;}
+.card.wide button{flex:0 0 170px;width:170px;}
+.card .ch{display:flex;align-items:center;gap:10px;}
+.card .idx{font-family:var(--mono);font-size:10px;color:var(--ink-3);letter-spacing:.1em;}
+.card h3{margin:0;font-size:15px;font-weight:600;letter-spacing:.1em;flex:1;}
+.card .pill{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:9px;
+  letter-spacing:.12em;color:var(--ink-3);border:1px solid var(--line-2);padding:3px 8px;}
+.card .pill .d{width:5px;height:5px;background:var(--ink-3);}
+.card .pill.running{color:var(--red);border-color:rgba(196,85,77,.5);}
+.card .pill.running .d{background:var(--red);}
+.card .pill.failed{color:var(--amber);border-color:rgba(201,162,39,.5);}
+.card .pill.failed .d{background:var(--amber);}
+.card .desc{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.5;min-height:38px;}
+.card .vector{font-family:var(--mono);font-size:10.5px;color:var(--ink-3);letter-spacing:.02em;
+  border-top:1px solid var(--line);padding-top:9px;}
+.card .vector b{color:var(--ink-2);font-weight:500;}
+.card .lays{display:flex;flex-wrap:wrap;gap:6px;}
+.card .lays span{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--ink-2);
+  border:1px solid var(--line-2);padding:2px 7px;}
+.card .state{font-family:var(--mono);font-size:10px;color:var(--ink-3);min-height:15px;word-break:break-word;}
+.card .state.failed{color:var(--amber);}
+.card .state.running{color:var(--red);}
+.card .act{margin-top:auto;display:flex;align-items:center;gap:10px;}
+.card button{flex:1;padding:9px 12px;border:1px solid var(--line-2);background:transparent;color:var(--ink);
+  font-family:var(--sans);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;
+  transition:border-color .12s,background .12s,color .12s;}
+.card button:hover:not(:disabled){border-color:var(--red);color:#fff;background:rgba(196,85,77,.12);}
+.card button:disabled{opacity:.4;cursor:not-allowed;}
+.card.is-running button{border-color:var(--red);color:var(--red);}
+.card button:focus-visible{outline:1px solid var(--accent);outline-offset:1px;}
+.card .errs{font-family:var(--mono);font-size:9.5px;color:var(--amber);white-space:nowrap;}
+
+.note{margin-top:22px;border:1px solid var(--line);background:var(--surface);padding:16px 18px;}
+.note h4{margin:0 0 8px;font-size:10px;letter-spacing:.18em;color:var(--ink-2);text-transform:uppercase;}
+.note p{margin:0 0 8px;font-size:12px;color:var(--ink-3);line-height:1.6;}
+.note p:last-child{margin-bottom:0;}
+.note code{font-family:var(--mono);font-size:11px;color:var(--ink);background:#060808;
+  border:1px solid var(--line);padding:2px 6px;display:inline-block;margin:2px 0;}
+.note .ch{color:var(--ink-2);}
+
+@media (max-width:860px){
+  .grid{grid-template-columns:minmax(0,1fr);}
+  .hdr{height:auto;padding:12px 16px;flex-wrap:wrap;row-gap:10px;gap:12px;}
+  .hdr-right{width:100%;justify-content:space-between;}
+  .brand .sub{display:none;}
+  main{padding:18px 16px 32px;}
+  .card .desc{min-height:0;}
+}
+@media (max-width:480px){
+  .brand .wm{letter-spacing:.26em;font-size:14px;}
+  .card.wide .wmeta{flex:1 1 100%;flex-wrap:wrap;gap:8px;}
+  .hdr-right .meta{display:none;}
+  .note code{white-space:normal;word-break:break-word;}
+  .bar div{padding:9px 10px;}
+  .bar .v{font-size:14px;}
+}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <span class="wm">MIRSAD</span>
+    <span class="sub">Red Team / Attack Simulation</span>
+  </div>
+  <div class="hdr-right">
+    <div class="meta">
+      <span class="k">Injection channel</span>
+      <span class="v mono">udpin:127.0.0.1:14551</span>
+    </div>
+    <a class="back" href="/" target="_blank" rel="noopener">Blue Team dashboard</a>
+  </div>
+</header>
+
+<main>
+  <div class="bar">
+    <div><div class="k">Scenarios</div><div class="v mono">05</div></div>
+    <div><div class="k">Running</div><div class="v mono" id="sumRunning">0</div></div>
+    <div><div class="k">Failed</div><div class="v mono" id="sumFailed">0</div></div>
+  </div>
+
+  <div class="grid" id="grid">
+    <article class="card" data-attack="gps_spoofing">
+      <div class="ch"><span class="idx">01</span><h3>GPS Spoofing</h3>
+        <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
+      <p class="desc">Replaces the vehicle's position with recorded GPS_INPUT coordinates.</p>
+      <div class="vector"><b>GPS_INPUT</b> / 10 Hz / unsigned</div>
+      <div class="lays"><span>L1 TELEMETRY</span></div>
+      <div class="state mono"></div>
+      <div class="act"><button type="button">Start attack</button></div>
+    </article>
+
+    <article class="card" data-attack="signal_jamming">
+      <div class="ch"><span class="idx">02</span><h3>Signal Jamming</h3>
+        <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
+      <p class="desc">Degraded RADIO_STATUS values with a heartbeat flood on the same link.</p>
+      <div class="vector"><b>RADIO_STATUS</b> + <b>HEARTBEAT</b> x20 / 5 Hz</div>
+      <div class="lays"><span>L1 TELEMETRY</span><span>L3 RULES</span><span>L4 PROTOCOL</span></div>
+      <div class="state mono"></div>
+      <div class="act"><button type="button">Start attack</button></div>
+    </article>
+
+    <article class="card" data-attack="command_injection">
+      <div class="ch"><span class="idx">03</span><h3>Command Injection</h3>
+        <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
+      <p class="desc">Unsigned landing command from an untrusted ground station.</p>
+      <div class="vector"><b>COMMAND_LONG</b> / MAV_CMD_NAV_LAND / 1 Hz</div>
+      <div class="lays"><span>L3 RULES</span></div>
+      <div class="state mono"></div>
+      <div class="act"><button type="button">Start attack</button></div>
+    </article>
+
+    <article class="card" data-attack="parameter_tampering">
+      <div class="ch"><span class="idx">04</span><h3>Parameter Tampering</h3>
+        <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
+      <p class="desc">Pushes WPNAV_SPEED, FENCE_ENABLE and FS_THR_ENABLE to unsafe values in flight.</p>
+      <div class="vector"><b>PARAM_SET</b> / 3 parameters / 0.3 Hz</div>
+      <div class="lays"><span>L3 RULES</span></div>
+      <div class="state mono"></div>
+      <div class="act"><button type="button">Start attack</button></div>
+    </article>
+
+    <article class="card wide">
+      <div class="ch"><span class="idx">05</span><h3>MAVLink Flooding</h3></div>
+      <p class="desc">Synthetic message-ID sequence used to train and test Layer 4. Training data only, not a live scenario.</p>
+      <div class="wmeta">
+        <span class="vector"><b>DATASET</b> / no injection</span>
+        <span class="lays"><span>L4 PROTOCOL</span></span>
+        <span class="pill mono"><span class="d"></span><span class="st">DATASET</span></span>
+      </div>
+      <button type="button" disabled>Not injectable</button>
+    </article>
+  </div>
+
+  <div class="note">
+    <h4>Injection channel</h4>
+    <p class="ch">The console injects on its own MAVLink channel. In MAVProxy, add the output once per session:
+      <code>output add 127.0.0.1:14551</code></p>
+    <p>Without it an attack connects to nothing and reports FAILED. Detection and response stay on the Blue Team
+      dashboard; this page only starts and stops scenarios.</p>
+  </div>
+
+  <div class="note">
+    <h4>Training capture</h4>
+    <p>Parameter tampering has no Layer 1 training data, so Layer 3 covers it. To add telemetry samples, start the
+      scenario here and record alongside it:</p>
+    <p><code>python record_scenario.py --attack-type parameter_tampering --minutes 5</code>
+       <code>python train_mirsad_ai.py</code></p>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const cards = Array.from(document.querySelectorAll('.card[data-attack]'));
+
+  function parts(card) {
+    return {
+      name: card.dataset.attack,
+      btn: card.querySelector('button'),
+      pill: card.querySelector('.pill'),
+      pillText: card.querySelector('.pill .st'),
+      state: card.querySelector('.state')
+    };
+  }
+
+  function paint(card, detail, running) {
+    const p = parts(card);
+    const state = detail ? detail.state : 'READY';
+    const failed = state === 'FAILED';
+    const connecting = running && detail && detail.connected === false;
+
+    card.classList.toggle('is-running', running);
+    p.pill.classList.remove('running', 'failed');
+    if (p.state) p.state.classList.remove('running', 'failed');
+
+    if (failed) {
+      p.pill.classList.add('failed');
+      p.pillText.textContent = 'FAILED';
+      if (p.state) { p.state.classList.add('failed'); p.state.textContent = detail.error || 'Unknown error'; }
+    } else if (connecting) {
+      p.pill.classList.add('running');
+      p.pillText.textContent = 'CONNECTING';
+      if (p.state) { p.state.classList.add('running'); p.state.textContent = 'Waiting for a heartbeat on the injection channel.'; }
+    } else if (running) {
+      p.pill.classList.add('running');
+      p.pillText.textContent = 'RUNNING';
+      if (p.state) {
+        p.state.classList.add('running');
+        p.state.textContent = detail && detail.send_errors
+          ? 'Injecting. Send errors: ' + detail.send_errors
+          : 'Injecting on the attack channel.';
+      }
+    } else {
+      p.pillText.textContent = 'READY';
+      if (p.state) p.state.textContent = '';
+    }
+
+    if (!p.btn.disabled) p.btn.textContent = running ? 'Stop attack' : 'Start attack';
+  }
+
+  cards.forEach((card) => {
+    const p = parts(card);
+    if (p.btn.disabled) return;
+    p.btn.addEventListener('click', async () => {
+      const running = card.classList.contains('is-running');
+      p.btn.disabled = true;
+      try {
+        const res = await fetch('/api/attack/' + encodeURIComponent(p.name) + '/' + (running ? 'stop' : 'start'),
+                                { method: 'POST' });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || body.error) throw new Error(body.error || 'Request rejected');
+        card.classList.toggle('is-running', !running);
+      } catch (err) {
+        p.pill.classList.add('failed');
+        p.pillText.textContent = 'FAILED';
+        if (p.state) { p.state.classList.add('failed'); p.state.textContent = err.message; }
+      } finally {
+        p.btn.disabled = false;
+      }
+    });
+  });
+
+  async function poll() {
+    try {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      const status = data.attack_status || {};
+      const active = data.active_attacks || [];
+      let failed = 0;
+      cards.forEach((card) => {
+        const detail = status[card.dataset.attack] || null;
+        const running = active.includes(card.dataset.attack);
+        if (detail && detail.state === 'FAILED') failed += 1;
+        paint(card, detail, running);
+      });
+      document.getElementById('sumRunning').textContent = active.length;
+      const f = document.getElementById('sumFailed');
+      f.textContent = failed;
+      f.className = 'v mono' + (failed ? ' warn' : '');
+    } catch (err) { /* keep the last known state */ }
+  }
+
+  setInterval(poll, 1500);
+  poll();
+})();
+</script>
+</body>
+</html>

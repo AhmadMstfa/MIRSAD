@@ -1,6 +1,7 @@
-"""Unified dataset ingestion: one drop folder per scenario. Put any real
-dataset in the matching folder, in any supported format, and this script
-handles the rest.
+"""Dataset ingestion: one drop folder per scenario.
+
+Drop a dataset in the matching folder in any supported format and this script
+works out what it is and where it belongs.
 
     Mirsad_Data/incoming_datasets/
         gps_spoofing/           <- any file here = GPS spoofing
@@ -20,8 +21,8 @@ if the file is rich enough):
     .pcap / .pcapng                -> Layer 4 (network capture)    [mavlink_bytestream]
     .tlog / .bin / .mavlink / .log -> Layer 4 (raw byte stream)    [mavlink_bytestream]
 
-Any unrecognized format is logged in the final report as needing manual
-review instead of being guessed at.
+Anything it doesn't recognise is listed in the final report for a human to
+look at, not guessed at.
 
 Usage:
     python ingest_all.py --dry-run     # show what would happen, without writing
@@ -55,11 +56,14 @@ TELEMETRY_COLUMNS = [
 PROTOCOL_ROOT = os.path.join(PROCESSED_ROOT, "protocol_layer")
 
 SCENARIOS = ["normal_baseline", "gps_spoofing", "signal_jamming",
-             "command_injection", "mavlink_flooding"]
+             "command_injection", "parameter_tampering", "mavlink_flooding"]
 
+# Class codes must match ai_engine.ATTACK_TYPE_NAMES and the folders in
+# train_mirsad_ai.py. parameter_tampering has no dataset yet; the code exists
+# so recorded runs can be trained later without renumbering anything.
 ATTACK_TYPE_CODE = {
     "normal_baseline": 0, "gps_spoofing": 1, "signal_jamming": 2,
-    "command_injection": 3, "mavlink_flooding": 4,
+    "command_injection": 3, "mavlink_flooding": 4, "parameter_tampering": 5,
 }
 
 # Keep processing bounded for multi-gigabyte raw archives.  Training on a
@@ -76,10 +80,10 @@ def ensure_structure():
 
 
 def configured_sources(scenario, local_folder):
-    """Return the local drop folder plus optional external dataset folders.
+    """Local drop folder plus any external folders from dataset_sources.json.
 
-    Keeping source data outside the project avoids duplicating 10+ GB.  The
-    small JSON file is safe to edit when this project moves to another PC.
+    The big datasets stay outside the repo, and the JSON file is the one thing
+    to edit when the project moves to another machine.
     """
     sources = [local_folder]
     config_path = "dataset_sources.json"
@@ -116,8 +120,13 @@ def find_label_csv(ulog_path):
 
 
 def attack_window_from_label_csv(label_csv_path):
+    """Return (start, end) in seconds, or (None, None) if the file has no
+    attack rows or no timestamp column to anchor them to."""
     df = pd.read_csv(label_csv_path)
     label_col = [c for c in df.columns if c.lower() == 'label'][0]
+    if 'timestamp' not in df.columns:
+        print(f"{label_csv_path}: no timestamp column, cannot derive an attack window")
+        return None, None
     mal_values = [v for v in df[label_col].unique() if str(v).lower() not in ('benign', 'normal', '0')]
     if not mal_values:
         return None, None
@@ -133,13 +142,15 @@ def handle_ulog(path, scenario, dry_run, manifest):
     """Every .ulg file here is assumed to match its folder's scenario end to
     end, unless a label file next to it says otherwise."""
     label_csv = find_label_csv(path)
-    if label_csv:
-        start, end = attack_window_from_label_csv(label_csv)
-        method = f"ground truth from {os.path.basename(label_csv)}"
+    start, end = attack_window_from_label_csv(label_csv) if label_csv else (None, None)
+    if start is not None:
+        method = f"attack window from {os.path.basename(label_csv)}"
+    elif label_csv:
+        method = f"{os.path.basename(label_csv)} has no attack rows; whole file treated as normal"
     elif scenario == "normal_baseline":
-        start, end, method = None, None, "entire file assumed normal (by folder)"
+        start, end, method = None, None, "whole file assumed normal (by folder)"
     else:
-        start, end, method = 0.0, None, "entire file assumed attack (by folder)"
+        start, end, method = 0.0, None, "whole file assumed attack (by folder)"
 
     out_dir = os.path.join(PROCESSED_ROOT, scenario)
     out_name = f"incoming_{os.path.splitext(os.path.basename(path))[0]}.csv"
@@ -230,7 +241,8 @@ def handle_csv(path, scenario, dry_run, manifest):
         return
     try:
         full = pd.read_csv(path, nrows=MAX_ROWS_PER_CSV)
-        seq = full.iloc[:, 0].values.astype(int)
+        id_col = next(c for c in full.columns if c.lower() in id_like)
+        seq = full[id_col].values.astype(int)
         _write_protocol_windows(seq, scenario, path, manifest)
     except Exception as e:
         manifest.append((path, "Layer 4 (CSV sequence)", "ERROR", str(e)))

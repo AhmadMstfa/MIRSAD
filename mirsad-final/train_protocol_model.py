@@ -1,4 +1,4 @@
-"""Memory-bounded trainer for MAVLink protocol features."""
+"""Train Layer 4 on the protocol feature windows produced by ingest_all.py."""
 import argparse, glob, os, sys
 import joblib
 import numpy as np

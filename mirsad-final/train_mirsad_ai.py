@@ -1,7 +1,7 @@
-"""Memory-bounded telemetry trainer.
+"""Train Layer 1 (Random Forest) and Layer 2 (IsolationForest).
 
-Each class is capped at a balanced, deterministic sample.  This prevents a
-large GPS dataset from drowning the normal and other attack classes.
+Each class is sampled down to the same cap, otherwise the GPS dataset, which
+is much larger than the rest, drowns out normal and jamming.
 """
 import argparse
 import glob
@@ -21,7 +21,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 CLASS_FOLDERS = {"normal_baseline": 0, "gps_spoofing": 1, "signal_jamming": 2,
-                 "command_injection": 3, "mavlink_flooding": 4}
+                 "command_injection": 3, "mavlink_flooding": 4,
+                 "parameter_tampering": 5}
 NON_FEATURES = {"time_usec", "timestamp", "attack_enabled", "attack_type", "source_file"}
 
 

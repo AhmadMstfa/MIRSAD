@@ -1,15 +1,15 @@
-"""Flask entry point for Mirsad.
+"""Flask entry point.
 
-Wires together live telemetry (mavlink_reader), the three-layer detection
-engine (ai_engine), the demo attack console (attack_manager), and the
-Decision Engine below, then streams everything to the dashboard over SSE.
+Wires live telemetry (mavlink_reader), the detection layers (ai_engine), the
+Red Team console (attack_manager) and the decision engine together, and
+streams the result to the dashboard over SSE.
 
-Usage:
-    1. Start ArduPilot SITL.
-    2. In MAVProxy: output add 127.0.0.1:14551 (separate attack channel)
+Run:
+    1. ArduPilot SITL up.
+    2. In MAVProxy: output add 127.0.0.1:14551
     3. pip install -r requirements.txt
     4. python app.py
-    5. Open http://127.0.0.1:5000
+    5. http://127.0.0.1:5000
 """
 
 import json
@@ -21,7 +21,7 @@ from flask import Flask, Response, jsonify, render_template
 from mavlink_reader import MavlinkReader
 from attack_manager import AttackManager
 from countermeasures import MirsadCountermeasures
-from ai_engine import AIEngine, ATTACK_TYPE_LABELS_AR
+from ai_engine import AIEngine, ATTACK_TYPE_LABELS
 from config import (
     FLASK_HOST, FLASK_PORT, FLASK_DEBUG, SSE_INTERVAL_SECONDS,
     DECISION_TIMEOUT_SECONDS, DECISION_COOLDOWN_SECONDS,
@@ -33,12 +33,17 @@ reader = MavlinkReader()
 attack_manager = AttackManager()
 ai_engine = AIEngine()
 
+# Keep the in-memory response history bounded; the dashboard only shows the
+# last few anyway.
+MAX_COUNTERMEASURE_LOG = 200
+
 
 class DecisionEngine:
-    """Owns the detect -> decide -> respond lifecycle in one place, independent
-    of how many dashboard tabs are open. Previously each SSE stream ran its own
-    copy of the response logic, so two open tabs could trigger the same
-    countermeasure twice."""
+    """Owns detect -> decide -> respond.
+
+    One instance for the whole app, so two open dashboard tabs can't fire the
+    same countermeasure twice.
+    """
 
     def __init__(self, reader, ai_engine, attack_manager):
         self.reader = reader
@@ -51,7 +56,7 @@ class DecisionEngine:
         self.latest_prediction = ai_engine._empty_result()
         self.countermeasure_log = []
         self.pending_decision = None   # dict or None
-        self._last_resolved = {}       # attack_type -> timestamp of last resolution
+        self._last_resolved = {}       # attack_type -> timestamp
 
         self._stop_flag = threading.Event()
         self._thread = None
@@ -75,78 +80,79 @@ class DecisionEngine:
             with self._lock:
                 self.latest_telemetry = telemetry
                 self.latest_prediction = prediction
-                self._tick_decision(prediction)
+                due = self._tick_decision(prediction)
+
+            # MAVLink sends happen outside the lock: a response can block for a
+            # few hundred milliseconds and the dashboard should keep updating.
+            if due:
+                self._execute(due['attack_type'], due['option_id'], due['auto'])
 
             time.sleep(SSE_INTERVAL_SECONDS)
 
     def _apply_attack_console_signal(self, prediction):
-        """Bridge the isolated Red-Team transport into the defensive view.
+        """Let the Red Team console show up on the Blue Team dashboard.
 
-        The attack console intentionally uses a different MAVLink connection from
-        the telemetry reader.  MAVProxy ``output add`` is one-way (vehicle ->
-        observer), so packets injected through that observer connection are not
-        guaranteed to come back on the reader's TCP stream.  Without this bridge
-        the UI could report an active scenario while the detection engine only
-        saw normal vehicle telemetry.
-
-        This is deliberately limited to scenarios started through this local
-        demo console.  Real detections from ML/rules/protocol retain priority.
+        The console injects on its own connection. MAVProxy's `output add` is
+        one-way, so those packets don't necessarily come back on the telemetry
+        stream and the detector would see nothing. This only covers scenarios
+        started from this console, and only once the attack thread is actually
+        connected; a real detection always wins.
         """
         if prediction.get('attack_detected'):
             return prediction
 
-        active = self.attack_manager.active_names()
+        active = self.attack_manager.connected_names()
         if not active:
             return prediction
 
-        # Keep the first started scenario deterministic if more than one card is
-        # active.  The full active list is still exposed by /api/status.
         attack_type = active[0]
         return {
             'attack_detected': True,
             'attack_type': attack_type,
-            'attack_type_ar': ATTACK_TYPE_LABELS_AR.get(attack_type, attack_type),
+            'attack_type_label': ATTACK_TYPE_LABELS.get(attack_type, attack_type),
             'confidence': 1.0,
             'source': 'attack_console',
             'reason': (
-                'تم تفعيل سيناريو Red Team محلياً. تم ربطه بمحرك التقييم لأن '
-                'قناة الحقن المنفصلة لا تُعاد دائماً إلى مسار Telemetry.'
+                'Local Red Team scenario running on the injection channel. '
+                'Injected traffic does not always return on the telemetry path, '
+                'so the console signal is shown here.'
             ),
         }
 
     # ------------------------------------------------------------------
     def _tick_decision(self, prediction):
+        """Advance the decision state machine. Returns an action to run, if any."""
         now = time.time()
 
-        # 1) A pending decision timed out -> fire the default automatically.
+        # A window ran out: fire its default.
         if self.pending_decision and now >= self.pending_decision['deadline']:
-            self._resolve(self.pending_decision['attack_type'],
-                          option_id=None, auto=True)
-            return
+            action = {'attack_type': self.pending_decision['attack_type'],
+                      'option_id': None, 'auto': True}
+            self.pending_decision = None
+            self._last_resolved[action['attack_type']] = now
+            return action
 
-        # 2) A pending decision is still open -> leave it alone.
         if self.pending_decision:
-            return
+            return None
 
         attack_type = prediction.get('attack_type')
         if not prediction.get('attack_detected') or attack_type is None:
-            return
+            return None
 
-        # 3) Cooldown: don't reopen a decision for a type just resolved.
-        last = self._last_resolved.get(attack_type, 0)
-        if now - last < DECISION_COOLDOWN_SECONDS:
-            return
+        # Cooldown, so a sustained attack doesn't reopen the window every cycle.
+        if now - self._last_resolved.get(attack_type, 0) < DECISION_COOLDOWN_SECONDS:
+            return None
 
         cm = self._get_countermeasures()
         if cm is None:
-            return
+            return None
         options = cm.options_public(attack_type)
         if not options:
-            return
+            return None
 
         self.pending_decision = {
             'attack_type': attack_type,
-            'attack_type_ar': prediction.get('attack_type_ar'),
+            'attack_type_label': prediction.get('attack_type_label'),
             'source': prediction.get('source'),
             'reason': prediction.get('reason'),
             'confidence': prediction.get('confidence'),
@@ -154,22 +160,22 @@ class DecisionEngine:
             'created_at': now,
             'deadline': now + DECISION_TIMEOUT_SECONDS,
         }
+        return None
 
-    def _resolve(self, attack_type, option_id, auto):
+    def _execute(self, attack_type, option_id, auto):
         cm = self._get_countermeasures()
         if cm is None:
-            self.pending_decision = None
-            return {'error': 'no active drone connection yet'}
+            return {'error': 'no vehicle connection yet', 'attack_type': attack_type}
 
         result = cm.respond_to(attack_type, option_id=option_id)
         result['auto'] = auto
         result['attack_type'] = attack_type
-        self.countermeasure_log.append(result)
-        self._last_resolved[attack_type] = time.time()
-        self.pending_decision = None
+        with self._lock:
+            self.countermeasure_log.append(result)
+            del self.countermeasure_log[:-MAX_COUNTERMEASURE_LOG]
+            self._last_resolved[attack_type] = time.time()
         return result
 
-    # ------------------------------------------------------------------
     def resolve_manual(self, option_id):
         with self._lock:
             if not self.pending_decision:
@@ -178,8 +184,9 @@ class DecisionEngine:
             valid_ids = {o['id'] for o in self.pending_decision['options']}
             if option_id not in valid_ids:
                 return {'error': 'invalid option'}, 400
-            result = self._resolve(attack_type, option_id=option_id, auto=False)
-            return result, 200
+            self.pending_decision = None
+
+        return self._execute(attack_type, option_id=option_id, auto=False), 200
 
     def snapshot(self):
         with self._lock:
@@ -191,6 +198,7 @@ class DecisionEngine:
                 'telemetry': dict(self.latest_telemetry),
                 'prediction': dict(self.latest_prediction),
                 'countermeasure_log': list(self.countermeasure_log[-15:]),
+                'countermeasure_count': len(self.countermeasure_log),
                 'pending_decision': pending,
             }
 
@@ -219,6 +227,8 @@ def status():
         'ai_ready': ai_engine.is_ready(),
         'ai_multiclass': ai_engine.is_multiclass,
         'protocol_layer_ready': ai_engine.protocol_model is not None,
+        'protocol_layer_status': ai_engine.last_protocol_status,
+        'layers': ai_engine.layer_status(),
         'active_attacks': attack_manager.active_names(),
         'attack_status': attack_manager.status_detail(),
         'countermeasure_log': snap['countermeasure_log'],
@@ -237,6 +247,7 @@ def stream():
                 'prediction': snap['prediction'],
                 'active_attacks': attack_manager.active_names(),
                 'countermeasure_log': snap['countermeasure_log'],
+                'countermeasure_count': snap['countermeasure_count'],
                 'pending_decision': snap['pending_decision'],
             }
             yield f"data: {json.dumps(payload)}\n\n"
@@ -259,7 +270,7 @@ def stop_attack(attack_name):
 
 @app.route('/api/decision/<option_id>', methods=['POST'])
 def resolve_decision(option_id):
-    """Operator picks a manual response before the default fires automatically."""
+    """The operator picked a response before the default fired."""
     result, code = engine.resolve_manual(option_id)
     return jsonify(result), code
 

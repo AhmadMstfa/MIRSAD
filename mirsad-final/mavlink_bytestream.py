@@ -1,20 +1,17 @@
-"""Extracts a message-ID sequence directly from raw MAVLink data, whether it
-comes from:
-  - a .pcap / .pcapng capture (MAVLink over UDP)
-  - a .tlog / .bin / .mavlink raw recording (Mission Planner / QGroundControl / SITL)
+"""Pull a message-ID sequence out of raw MAVLink bytes.
 
-Rather than pulling in full pymavlink (which needs a state machine and exact
-dialect knowledge), framing is parsed manually here - simpler and more
-robust for this purpose, since only the message ID is needed, not the
-payload values. Handles MAVLink v1 and v2.
+Sources: .pcap/.pcapng captures (MAVLink over UDP) and .tlog/.bin/.mavlink
+recordings from Mission Planner, QGroundControl or SITL.
 
-Frame layout:
-  MAVLink v2: [0xFD][LEN][INCOMPAT][COMPAT][SEQ][SYSID][COMPID][MSGID x3][PAYLOAD x LEN][CRC x2] (+ SIGNATURE x13 if signed)
-  MAVLink v1: [0xFE][LEN][SEQ][SYSID][COMPID][MSGID][PAYLOAD x LEN][CRC x2]
+Only the message ID matters here, so the framing is parsed by hand instead of
+running a full pymavlink parser with a dialect state machine. Both MAVLink
+versions are handled.
 
-CRC is intentionally not verified: the goal is statistical (ID frequency and
-order), not payload decoding, so an occasional resync from corrupted bytes
-doesn't affect the result.
+  v2: [0xFD][LEN][INCOMPAT][COMPAT][SEQ][SYSID][COMPID][MSGID x3][PAYLOAD][CRC] (+ 13 bytes signature)
+  v1: [0xFE][LEN][SEQ][SYSID][COMPID][MSGID][PAYLOAD][CRC]
+
+CRCs are not checked. We care about ID frequency and order, not payloads, and
+a bad byte only costs a resync.
 """
 
 import struct
@@ -52,7 +49,7 @@ def extract_msg_ids_from_bytes(data: bytes) -> list:
                 i += frame_len
                 continue
 
-        i += 1  # not a valid frame start; advance one byte and keep scanning (self-resync)
+        i += 1  # not a frame start: shift one byte and resync
 
     return ids
 

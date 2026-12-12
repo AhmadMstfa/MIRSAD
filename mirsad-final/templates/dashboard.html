@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<title>MIRSAD / UAV Cyber-Defence</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#090b0c;
+  --surface:#0e1112;
+  --surface-2:#121617;
+  --line:#1b2022;
+  --line-2:#272d30;
+  --ink:#dde3e4;
+  --ink-2:#96a1a3;
+  --ink-3:#5f6b6d;
+  --accent:#86b0ab;
+  --nominal:#6f9d72;
+  --watch:#c9a227;
+  --alert:#c4554d;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+  font-family:var(--sans);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-0.01em;}
+
+/* ---------- header ---------- */
+.hdr{display:flex;align-items:center;gap:24px;padding:0 22px;height:58px;
+  border-bottom:1px solid var(--line);background:var(--surface);}
+.brand{display:flex;align-items:baseline;gap:14px;min-width:0;}
+.brand .wm{font-size:15px;font-weight:600;letter-spacing:.34em;color:var(--ink);}
+.brand .sub{font-size:10px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;
+  border-left:1px solid var(--line-2);padding-left:14px;white-space:nowrap;}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:22px;flex:0 0 auto;}
+.meta{display:flex;flex-direction:column;gap:2px;text-align:right;}
+.meta .k{font-size:9px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;}
+.meta .v{font-size:12px;color:var(--ink-2);}
+.state{display:flex;align-items:center;gap:9px;padding:7px 13px;border:1px solid var(--line-2);
+  background:var(--surface-2);min-width:172px;}
+.state .led{width:7px;height:7px;background:var(--ink-3);flex:0 0 auto;}
+.state .txt{font-size:11px;letter-spacing:.14em;font-weight:600;}
+.state .st-detail{font-size:9px;letter-spacing:.1em;color:var(--ink-3);margin-left:auto;}
+.state.is-nominal{border-color:rgba(111,157,114,.45);}
+.state.is-nominal .led{background:var(--nominal);box-shadow:0 0 8px rgba(111,157,114,.6);}
+.state.is-nominal .txt{color:var(--nominal);}
+.state.is-watch{border-color:rgba(201,162,39,.5);}
+.state.is-watch .led{background:var(--watch);box-shadow:0 0 8px rgba(201,162,39,.6);}
+.state.is-watch .txt{color:var(--watch);}
+.state.is-alert,.state.is-decision{border-color:rgba(196,85,77,.6);background:rgba(196,85,77,.07);}
+.state.is-alert .led,.state.is-decision .led{background:var(--alert);box-shadow:0 0 9px rgba(196,85,77,.8);}
+.state.is-alert .txt,.state.is-decision .txt{color:var(--alert);}
+.state.is-decision .led{animation:ledPulse 1.1s steps(1,end) infinite;}
+.state.is-offline .txt{color:var(--ink-3);}
+@keyframes ledPulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+
+/* ---------- layout ---------- */
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;
+  grid-template-areas:"tele center side";gap:1px;background:var(--line);min-height:calc(100vh - 58px);}
+.col-tele{grid-area:tele;}
+.col-center{grid-area:center;}
+.col-side{grid-area:side;display:flex;flex-direction:column;}
+.panel{background:var(--surface);padding:18px 20px 22px;min-width:0;}
+.panel-h{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:14px;}
+.panel-h h2{margin:0;font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--ink-2);display:flex;align-items:center;gap:9px;}
+.panel-h h2::before{content:"";width:3px;height:10px;background:var(--accent);flex:0 0 auto;}
+.panel-h .aside{font-size:9px;letter-spacing:.12em;color:var(--ink-3);text-transform:uppercase;}
+
+/* ---------- telemetry ---------- */
+.group{margin-bottom:18px;}
+.group:last-child{margin-bottom:0;}
+.group-h{font-size:9px;letter-spacing:.18em;color:var(--ink-3);text-transform:uppercase;
+  margin:0 0 4px;padding-bottom:4px;border-bottom:1px solid var(--line);}
+.row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:5px 0;border-bottom:1px solid rgba(27,32,34,.55);}
+.row:last-child{border-bottom:0;}
+.row .k{font-size:10.5px;letter-spacing:.08em;color:var(--ink-3);text-transform:uppercase;white-space:nowrap;}
+.row .v{font-size:12.5px;color:var(--ink);text-align:right;white-space:nowrap;}
+.row .v .u{color:var(--ink-3);font-size:10.5px;margin-left:2px;}
+.row.is-watch .v{color:var(--watch);}
+.row.is-alert .v{color:var(--alert);}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);
+  border:1px solid var(--line);margin-top:6px;}
+.stat{background:var(--surface-2);padding:11px 12px;}
+.stat .n{font-size:21px;line-height:1.1;color:var(--ink);}
+.stat .l{font-size:8.5px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase;margin-top:4px;}
+
+/* ---------- centre: airspace ---------- */
+.col-center{display:flex;flex-direction:column;align-items:stretch;}
+.console-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,360px);gap:26px;align-items:start;}
+.rail{display:flex;flex-direction:column;gap:12px;min-width:0;}
+.radar-wrap{position:relative;width:100%;max-width:460px;margin:0 auto;}
+#radar{display:block;width:100%;height:auto;}
+#radar .ring{fill:none;stroke:rgba(134,176,171,.16);stroke-width:1;}
+#radar .ring.major{stroke:rgba(134,176,171,.26);}
+#radar .cross{stroke:rgba(134,176,171,.10);stroke-width:1;}
+#radar .tick{stroke:rgba(134,176,171,.30);stroke-width:1;}
+#radar .rlbl{fill:#5f6b6d;font-family:var(--mono);font-size:8.5px;}
+#radar .blbl{fill:#7b878a;font-family:var(--mono);font-size:8.5px;letter-spacing:.05em;}
+#radar .blbl.card{fill:#9aa4a6;}
+#radar .sweep{transform-origin:200px 200px;animation:spin 4.4s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+#radar .home{fill:none;stroke:rgba(221,227,228,.5);stroke-width:1;}
+#radar .hometxt{fill:#7b878a;font-family:var(--mono);font-size:8px;letter-spacing:.1em;}
+#radar #trail{stroke:rgba(134,176,171,.42);stroke-width:1;fill:none;}
+#radar #blip{fill:var(--accent);stroke:#090b0c;stroke-width:1.5;}
+#radar #blipRing{fill:none;stroke:var(--accent);stroke-opacity:.45;stroke-width:1;}
+#radar #hdgVec{stroke:var(--accent);stroke-width:1.2;stroke-opacity:.85;}
+#radar.is-watch #blip{fill:var(--watch);}
+#radar.is-watch #blipRing{stroke:var(--watch);}
+#radar.is-watch #hdgVec{stroke:var(--watch);}
+#radar.is-alert #blip{fill:var(--alert);}
+#radar.is-alert #blipRing{stroke:var(--alert);animation:blipPulse 1.2s ease-out infinite;transform-origin:200px 200px;}
+#radar.is-alert #hdgVec{stroke:var(--alert);}
+@keyframes blipPulse{0%{r:6;stroke-opacity:.7;}100%{r:20;stroke-opacity:0;}}
+.nofix{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+  font-size:10px;letter-spacing:.2em;color:var(--ink-3);text-transform:uppercase;}
+.radar-wrap.no-fix .nofix{display:flex;}
+.radar-wrap.no-fix #blip,#radar.no-fix #trail{opacity:0;}
+
+.readout{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);
+  border:1px solid var(--line);width:100%;max-width:460px;margin:10px auto 0;}
+.readout div{background:var(--surface-2);padding:8px 10px;}
+.readout .k{font-size:8.5px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase;}
+.readout .v{font-size:13px;color:var(--ink);margin-top:2px;white-space:nowrap;}
+
+/* ---------- verdict ---------- */
+.verdict{width:100%;border:1px solid var(--line);background:var(--surface-2);padding:14px 16px;}
+.verdict .vh{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.verdict .vk{font-size:9px;letter-spacing:.18em;color:var(--ink-3);text-transform:uppercase;}
+.verdict .vt{font-size:24px;font-weight:600;letter-spacing:.06em;line-height:1.2;margin-top:6px;
+  color:var(--nominal);}
+.verdict .vd{font-size:11.5px;color:var(--ink-2);margin-top:7px;line-height:1.5;}
+.verdict .vf{display:flex;gap:14px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);}
+.verdict .vf.hide{display:none;}
+.verdict .vf div{font-size:10px;color:var(--ink-3);letter-spacing:.08em;text-transform:uppercase;}
+.verdict .vf span{color:var(--ink-2);margin-left:6px;}
+.verdict.is-watch{border-color:rgba(201,162,39,.4);background:rgba(201,162,39,.04);}
+.verdict.is-watch .vt{color:var(--watch);}
+.verdict.is-alert{border-color:rgba(196,85,77,.55);background:rgba(196,85,77,.06);}
+.verdict.is-alert .vt{color:var(--alert);}
+
+/* ---------- decision ---------- */
+.decision{display:none;width:100%;border:1px solid rgba(196,85,77,.6);background:rgba(196,85,77,.06);}
+.decision.on{display:block;}
+.decision .dh{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 16px;border-bottom:1px solid rgba(196,85,77,.3);}
+.decision .dh .t{font-size:10px;letter-spacing:.18em;color:var(--alert);text-transform:uppercase;font-weight:600;}
+.decision .dh .a{font-size:11px;letter-spacing:.06em;color:var(--ink);}
+.decision .bar{height:2px;background:rgba(196,85,77,.16);}
+.decision .bar i{display:block;height:100%;background:var(--alert);width:100%;transition:width .25s linear;}
+.decision .body{padding:13px 16px 16px;}
+.decision .reason{font-size:11.5px;color:var(--ink-2);line-height:1.55;margin-bottom:12px;}
+.decision .cd{display:flex;align-items:baseline;gap:8px;margin-bottom:12px;}
+.decision .cd .n{font-size:22px;color:var(--alert);}
+.decision .cd .k{font-size:9px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase;}
+.opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);
+  border:1px solid var(--line-2);color:var(--ink);padding:10px 12px;margin-bottom:6px;cursor:pointer;
+  font-family:var(--sans);font-size:12.5px;transition:border-color .12s,background .12s;}
+.opt:hover:not(:disabled){border-color:var(--alert);background:rgba(196,85,77,.08);}
+.opt:disabled{opacity:.5;cursor:default;}
+.opt .idx{font-family:var(--mono);font-size:10px;color:var(--ink-3);}
+.opt .lbl{flex:1;}
+.opt .tag{font-size:8.5px;letter-spacing:.14em;color:var(--watch);border:1px solid rgba(201,162,39,.45);
+  padding:2px 6px;text-transform:uppercase;}
+.opt:focus-visible{outline:1px solid var(--accent);outline-offset:1px;}
+
+/* ---------- side: layers + log ---------- */
+.layer{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(27,32,34,.7);}
+.layer:last-of-type{border-bottom:0;}
+.layer .id{font-family:var(--mono);font-size:10px;color:var(--ink-3);width:20px;flex:0 0 auto;}
+.layer .nm{font-size:11px;letter-spacing:.06em;color:var(--ink-2);flex:1;min-width:0;}
+.layer .st{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);}
+.layer .st.ok{color:var(--nominal);}
+.layer .st.warn{color:var(--watch);}
+.layer .st.off{color:var(--ink-3);}
+.layer .st.bad{color:var(--alert);}
+
+.log{max-height:300px;overflow-y:auto;margin:-2px 0 0;}
+.log .e{padding:9px 0 9px 11px;border-left:1px solid var(--line-2);margin-bottom:2px;}
+.log .e.ok{border-left-color:rgba(111,157,114,.55);}
+.log .e.fail{border-left-color:var(--alert);}
+.log .e .top{display:flex;align-items:baseline;gap:8px;}
+.log .e .tm{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);}
+.log .e .ac{font-size:11.5px;color:var(--ink);flex:1;letter-spacing:.02em;}
+.log .e .md{font-size:8.5px;letter-spacing:.12em;color:var(--ink-3);text-transform:uppercase;}
+.log .e .dt{font-size:10.5px;color:var(--ink-3);margin-top:3px;line-height:1.45;}
+.log .empty{font-size:11px;color:var(--ink-3);padding:6px 0;}
+.log::-webkit-scrollbar{width:6px;}
+.log::-webkit-scrollbar-thumb{background:var(--line-2);}
+
+.foot{margin-top:auto;padding-top:16px;}
+.consolelink{display:flex;align-items:center;justify-content:space-between;gap:10px;text-decoration:none;
+  border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink-2);padding:10px 12px;
+  font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;transition:border-color .12s,color .12s;}
+.consolelink:hover{border-color:var(--alert);color:var(--ink);}
+.consolelink .arw{color:var(--ink-3);font-family:var(--mono);}
+
+/* ---------- responsive ---------- */
+@media (max-width:1100px){
+  .console-grid{grid-template-columns:minmax(0,1fr);gap:14px;}
+  .rail{order:-1;}
+}
+@media (max-width:1180px){
+  main{grid-template-columns:280px minmax(0,1fr);grid-template-areas:"tele center" "side side";}
+  .col-side{display:grid;grid-template-columns:1fr 1fr;gap:0 1px;background:var(--line);}
+  .col-side .panel{display:flex;flex-direction:column;}
+  .col-side .panel + .panel{background:var(--surface);}
+  .log{max-height:240px;}
+}
+@media (max-width:880px){
+  main{grid-template-columns:minmax(0,1fr);grid-template-areas:"center" "tele" "side";}
+  .col-side{grid-template-columns:minmax(0,1fr);}
+  .hdr{height:auto;padding:12px 16px;flex-wrap:wrap;row-gap:10px;gap:12px;}
+  .hdr-right{width:100%;justify-content:space-between;gap:14px;}
+  .brand .sub{display:none;}
+  .state{min-width:0;}
+  .panel{padding:16px 16px 20px;}
+  .verdict .vt{font-size:21px;}
+  .readout{grid-template-columns:1fr 1fr;}
+}
+@media (max-width:480px){
+  body{font-size:13px;}
+  .brand .wm{letter-spacing:.26em;font-size:14px;}
+  .hdr-right .meta:first-child{display:none;}
+  .verdict .vt{font-size:19px;}
+  .stat .n{font-size:18px;}
+}
+@media (prefers-reduced-motion:reduce){
+  #radar .sweep{animation:none;}
+  #radar.is-alert #blipRing{animation:none;}
+  .state.is-decision .led{animation:none;}
+}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="brand">
+    <span class="wm">MIRSAD</span>
+    <span class="sub">UAV Cyber-Defence / Blue Team</span>
+  </div>
+  <div class="hdr-right">
+    <div class="meta">
+      <span class="k">Uplink</span>
+      <span class="v mono" id="hdrLink">SEARCHING</span>
+    </div>
+    <div class="meta">
+      <span class="k">Session</span>
+      <span class="v mono" id="hdrClock">00:00:00</span>
+    </div>
+    <div class="state is-offline" id="stateChip">
+      <span class="led"></span>
+      <span class="txt" id="stateText">NO LINK</span>
+      <span class="st-detail" id="stateDetail"></span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- telemetry -->
+  <section class="panel col-tele">
+    <div class="panel-h">
+      <h2>Telemetry</h2>
+      <span class="aside mono" id="teleAge">--</span>
+    </div>
+
+    <div class="group">
+      <p class="group-h">Position</p>
+      <div class="row"><span class="k">Latitude</span><span class="v num" id="t_lat">--</span></div>
+      <div class="row"><span class="k">Longitude</span><span class="v num" id="t_lon">--</span></div>
+      <div class="row"><span class="k">Alt rel</span><span class="v num" id="t_alt">--</span></div>
+      <div class="row"><span class="k">Alt msl</span><span class="v num" id="t_msl">--</span></div>
+    </div>
+
+    <div class="group">
+      <p class="group-h">Flight</p>
+      <div class="row"><span class="k">Mode</span><span class="v num" id="t_mode">--</span></div>
+      <div class="row"><span class="k">Armed</span><span class="v num" id="t_armed">--</span></div>
+      <div class="row"><span class="k">Heading</span><span class="v num" id="t_hdg">--</span></div>
+      <div class="row"><span class="k">Groundspeed</span><span class="v num" id="t_gs">--</span></div>
+    </div>
+
+    <div class="group">
+      <p class="group-h">GNSS and link</p>
+      <div class="row"><span class="k">Fix</span><span class="v num" id="t_fix">--</span></div>
+      <div class="row"><span class="k">Satellites</span><span class="v num" id="t_sats">--</span></div>
+      <div class="row"><span class="k">HDOP</span><span class="v num" id="t_hdop">--</span></div>
+      <div class="row" id="r_rssi"><span class="k">RSSI</span><span class="v num" id="t_rssi">--</span></div>
+      <div class="row" id="r_noise"><span class="k">Noise</span><span class="v num" id="t_noise">--</span></div>
+    </div>
+
+    <div class="group">
+      <p class="group-h">Safety parameters</p>
+      <div class="row" id="r_wpnav"><span class="k">WPNAV_SPEED</span><span class="v num" id="t_wpnav">--</span></div>
+      <div class="row" id="r_fence"><span class="k">FENCE_ENABLE</span><span class="v num" id="t_fence">--</span></div>
+      <div class="row" id="r_fsth"><span class="k">FS_THR_ENABLE</span><span class="v num" id="t_fsth">--</span></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="n num" id="s_events">0</div><div class="l">Events detected</div></div>
+      <div class="stat"><div class="n num" id="s_responses">0</div><div class="l">Responses fired</div></div>
+    </div>
+  </section>
+
+  <!-- airspace -->
+  <section class="panel col-center">
+    <div class="panel-h" style="width:100%;">
+      <h2>Airspace</h2>
+      <span class="aside mono" id="rangeLabel" style="text-transform:none;">range --</span>
+    </div>
+
+    <div class="console-grid">
+    <div class="airspace">
+    <div class="radar-wrap no-fix" id="radarWrap">
+      <svg id="radar" viewBox="-16 -16 432 432" role="img" aria-label="Airspace radar">
+        <defs>
+          <radialGradient id="gBg" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#0d1414"/>
+            <stop offset="100%" stop-color="#070909"/>
+          </radialGradient>
+          <linearGradient id="gSweep" x1="0" y1="0" x2="0.6" y2="1">
+            <stop offset="0%" stop-color="rgba(134,176,171,0.22)"/>
+            <stop offset="100%" stop-color="rgba(134,176,171,0)"/>
+          </linearGradient>
+        </defs>
+        <circle cx="200" cy="200" r="182" fill="url(#gBg)" stroke="#272d30" stroke-width="1"/>
+        <g id="rings"></g>
+        <g id="sweep" class="sweep">
+          <path d="M200 200 L200 18 A182 182 0 0 1 291 41 Z" fill="url(#gSweep)"/>
+        </g>
+        <g id="ticks"></g>
+        <polyline id="trail" points=""></polyline>
+        <g id="homeMark">
+          <circle class="home" cx="200" cy="200" r="5"/>
+          <text class="hometxt" x="200" y="216" text-anchor="middle">HOME</text>
+        </g>
+        <g id="blipG">
+          <circle id="blipRing" cx="200" cy="200" r="9"/>
+          <line id="hdgVec" x1="200" y1="200" x2="200" y2="182"/>
+          <circle id="blip" cx="200" cy="200" r="3.6"/>
+        </g>
+      </svg>
+      <div class="nofix">No position fix</div>
+    </div>
+
+    <div class="readout">
+      <div><div class="k">BRG</div><div class="v num" id="rd_brg">--</div></div>
+      <div><div class="k">RNG</div><div class="v num" id="rd_rng">--</div></div>
+      <div><div class="k">HDG</div><div class="v num" id="rd_hdg">--</div></div>
+      <div><div class="k">ALT</div><div class="v num" id="rd_alt">--</div></div>
+    </div>
+
+    </div>
+    <div class="rail">
+    <div class="verdict" id="verdict">
+      <div class="vh">
+        <span class="vk">Threat assessment</span>
+        <span class="vk mono" id="vTime"></span>
+      </div>
+      <div class="vt" id="vTitle">NOMINAL</div>
+      <div class="vd" id="vDetail"></div>
+      <div class="vf hide" id="vFoot">
+        <div>Layer<span id="vLayer">--</span></div>
+        <div>Confidence<span id="vConf">--</span></div>
+        <div>Signal<span id="vSource">--</span></div>
+      </div>
+    </div>
+
+    <div class="decision" id="decision">
+      <div class="dh">
+        <span class="t">Response decision</span>
+        <span class="a mono" id="dType">--</span>
+      </div>
+      <div class="bar"><i id="dBar"></i></div>
+      <div class="body">
+        <div class="cd"><span class="n num" id="dSeconds">--</span><span class="k">seconds to automatic default</span></div>
+        <div id="dOptions"></div>
+      </div>
+    </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- layers and log -->
+  <section class="panel col-side">
+    <div class="panel-h">
+      <h2>Detection layers</h2>
+      <span class="aside">4 active</span>
+    </div>
+    <div class="layer"><span class="id">L1</span><span class="nm">Telemetry model</span><span class="st off" id="l1st">--</span></div>
+    <div class="layer"><span class="id">L2</span><span class="nm">Anomaly model</span><span class="st off" id="l2st">--</span></div>
+    <div class="layer"><span class="id">L3</span><span class="nm">Rule engine</span><span class="st off" id="l3st">--</span></div>
+    <div class="layer"><span class="id">L4</span><span class="nm">Protocol model</span><span class="st off" id="l4st">--</span></div>
+
+    <div class="panel-h" style="margin-top:22px;">
+      <h2>Response log</h2>
+      <span class="aside mono" id="logCount">0</span>
+    </div>
+    <div class="log" id="log"><div class="empty">No responses fired this session.</div></div>
+
+    <div class="foot">
+      <a class="consolelink" href="/attack-console" target="_blank" rel="noopener">
+        <span>Red Team console</span><span class="arw">OPEN</span>
+      </a>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const CX = 200, CY = 200, R = 182;
+  const SCALES = [40, 80, 200, 400, 1000, 2000, 4000];
+
+  const LAYERS = {
+    ml: 'L1 TELEMETRY',
+    anomaly: 'L2 ANOMALY',
+    rule: 'L3 RULES',
+    protocol_ml: 'L4 PROTOCOL',
+    attack_console: 'RED TEAM CHANNEL'
+  };
+  const PROTO_STATES = {
+    idle: ['IDLE', 'off'], warming_up: ['WARMING', 'off'], normal: ['NOMINAL', 'ok'],
+    confirming: ['CONFIRMING', 'warn'], alert: ['ALERT', 'bad'],
+    not_flood_like: ['NOT FLOOD', 'ok'], low_confidence: ['LOW CONF', 'off'],
+    unfamiliar_traffic: ['UNFAMILIAR', 'warn'], no_model: ['NOT LOADED', 'off'],
+    error: ['ERROR', 'bad']
+  };
+
+  let scale = 200;
+  let home = null;
+  let trail = [];
+  let lastTelemetryStamp = null;
+  let lastDetected = false;
+  let eventCount = 0;
+  let lastLogKey = '';
+  let protocolStatus = 'idle';
+  const sessionStart = Date.now();
+
+  /* ---------- radar scaffolding ---------- */
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(NS, name);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+
+  function buildRadar() {
+    const rings = $('rings'), ticks = $('ticks');
+    rings.textContent = '';
+    ticks.textContent = '';
+    for (let i = 1; i <= 4; i++) {
+      rings.appendChild(svgEl('circle', {
+        cx: CX, cy: CY, r: (R * i) / 4, class: 'ring' + (i === 4 ? ' major' : '')
+      }));
+      const t = svgEl('text', { class: 'rlbl', 'data-ring': i, 'text-anchor': 'start' });
+      rings.appendChild(t);
+    }
+    rings.appendChild(svgEl('line', { x1: CX - R, y1: CY, x2: CX + R, y2: CY, class: 'cross' }));
+    rings.appendChild(svgEl('line', { x1: CX, y1: CY - R, x2: CX, y2: CY + R, class: 'cross' }));
+
+    for (let deg = 0; deg < 360; deg += 30) {
+      const a = (deg * Math.PI) / 180;
+      const s = Math.sin(a), c = Math.cos(a);
+      const outer = deg % 90 === 0 ? 10 : 6;
+      ticks.appendChild(svgEl('line', {
+        x1: CX + s * (R - outer), y1: CY - c * (R - outer),
+        x2: CX + s * R, y2: CY - c * R, class: 'tick'
+      }));
+      if (deg % 90 === 0) {
+        const lbl = svgEl('text', {
+          x: CX + s * (R + 14), y: CY - c * (R + 14) + 3,
+          class: 'blbl card', 'text-anchor': 'middle'
+        });
+        lbl.textContent = String(deg).padStart(3, '0');
+        ticks.appendChild(lbl);
+      }
+    }
+  }
+
+  function ringText(metres) {
+    if (metres >= 1000) {
+      const km = metres / 1000;
+      return (Number.isInteger(km) ? km : km.toFixed(1)) + ' km';
+    }
+    return (Number.isInteger(metres) ? metres : metres.toFixed(1)) + ' m';
+  }
+
+  function paintRingLabels() {
+    document.querySelectorAll('#rings text.rlbl').forEach((t) => {
+      const i = Number(t.dataset.ring);
+      const r = (R * i) / 4;
+      const a = Math.PI / 4;
+      t.setAttribute('x', CX + r * Math.sin(a) + 3);
+      t.setAttribute('y', CY - r * Math.cos(a) - 3);
+      t.textContent = ringText((scale * i) / 4);
+    });
+    $('rangeLabel').textContent = 'range ' + ringText(scale);
+  }
+
+  function chooseScale(range) {
+    let next = scale;
+    for (let i = SCALES.length - 1; i >= 0; i--) {
+      if (range <= SCALES[i] * 0.92) next = SCALES[i];
+    }
+    if (range < scale * 0.3) {
+      for (let i = 0; i < SCALES.length; i++) {
+        if (range <= SCALES[i] * 0.92) { next = SCALES[i]; break; }
+      }
+    }
+    if (next !== scale) { scale = next; trail = []; paintRingLabels(); }
+  }
+
+  /* ---------- telemetry ---------- */
+  const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : '--');
+
+  function updateRadar(t) {
+    const wrap = $('radarWrap');
+    const hasFix = t && Number(t.latitude_deg) && Number(t.longitude_deg);
+    wrap.classList.toggle('no-fix', !hasFix);
+    $('radar').classList.toggle('no-fix', !hasFix);
+    if (!hasFix) {
+      $('rd_brg').textContent = $('rd_rng').textContent = '--';
+      $('rd_hdg').textContent = $('rd_alt').textContent = '--';
+      return;
+    }
+    if (!home) home = { lat: t.latitude_deg, lon: t.longitude_deg };
+
+    const mPerDegLat = 111320;
+    const mPerDegLon = 111320 * Math.cos((home.lat * Math.PI) / 180);
+    const east = (t.longitude_deg - home.lon) * mPerDegLon;
+    const north = (t.latitude_deg - home.lat) * mPerDegLat;
+    const range = Math.hypot(east, north);
+    const bearing = (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+
+    chooseScale(range);
+
+    const k = Math.min(range / scale, 1);
+    const ang = (bearing * Math.PI) / 180;
+    const x = CX + k * R * Math.sin(ang);
+    const y = CY - k * R * Math.cos(ang);
+
+    $('blip').setAttribute('cx', x); $('blip').setAttribute('cy', y);
+    $('blipRing').setAttribute('cx', x); $('blipRing').setAttribute('cy', y);
+
+    const hdg = Number(t.heading) || 0;
+    const ha = (hdg * Math.PI) / 180;
+    const vec = $('hdgVec');
+    vec.setAttribute('x1', x); vec.setAttribute('y1', y);
+    vec.setAttribute('x2', x + 16 * Math.sin(ha)); vec.setAttribute('y2', y - 16 * Math.cos(ha));
+
+    if (lastTelemetryStamp !== t.timestamp) {
+      lastTelemetryStamp = t.timestamp;
+      trail.push([x, y]);
+      if (trail.length > 120) trail.shift();
+      $('trail').setAttribute('points', trail.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+    }
+
+    $('rd_brg').textContent = String(Math.round(bearing)).padStart(3, '0') + '\u00b0';
+    $('rd_rng').textContent = range >= 1000 ? (range / 1000).toFixed(2) + ' km' : Math.round(range) + ' m';
+    $('rd_hdg').textContent = num(hdg, 0) + '\u00b0';
+    $('rd_alt').textContent = num(t.relative_alt, 1) + ' m';
+  }
+
+  const FIX_TEXT = { 0: 'NONE', 1: 'NONE', 2: '2D', 3: '3D', 4: 'DGPS', 5: 'RTK FLOAT', 6: 'RTK FIXED' };
+
+  function updateTelemetry(t) {
+    if (!t) return;
+    const live = Number(t.timestamp) > 0;
+    $('t_lat').textContent = live ? num(t.latitude_deg, 6) : '--';
+    $('t_lon').textContent = live ? num(t.longitude_deg, 6) : '--';
+    $('t_alt').textContent = live ? num(t.relative_alt, 1) + ' m' : '--';
+    $('t_msl').textContent = live ? num(t.altitude, 1) + ' m' : '--';
+    $('t_mode').textContent = t.mode && t.mode !== 'UNKNOWN' ? t.mode : '--';
+    $('t_armed').textContent = t.armed ? 'ARMED' : 'DISARMED';
+    $('t_hdg').textContent = num(t.heading, 0) + '\u00b0';
+    $('t_gs').textContent = num(t.groundspeed, 1) + ' m/s';
+    $('t_fix').textContent = FIX_TEXT[t.gps_fix_type] || '--';
+    $('t_sats').textContent = t.satellites_visible ?? '--';
+    $('t_hdop').textContent = num(t.hdop, 1);
+    $('t_rssi').textContent = num(t.radio_rssi, 0);
+    $('t_noise').textContent = num(t.radio_noise, 0);
+    $('r_rssi').classList.toggle('is-watch', Number(t.radio_rssi) > 0 && Number(t.radio_rssi) < 40);
+    $('r_noise').classList.toggle('is-watch', Number(t.radio_noise) > 120);
+
+    const wpnav = t.param_wpnav_speed;
+    const fence = t.param_fence_enable;
+    const fsth = t.param_fs_thr_enable;
+    $('t_wpnav').textContent = wpnav == null ? '--' : num(wpnav, 0);
+    $('t_fence').textContent = fence == null ? '--' : (Number(fence) > 0 ? 'ON' : 'OFF');
+    $('t_fsth').textContent = fsth == null ? '--' : (Number(fsth) > 0 ? 'ON' : 'OFF');
+    $('r_wpnav').classList.toggle('is-watch', wpnav != null && Number(wpnav) > 1000);
+    $('r_fence').classList.toggle('is-alert', fence != null && Number(fence) <= 0);
+    $('r_fsth').classList.toggle('is-alert', fsth != null && Number(fsth) <= 0);
+    $('r_wpnav').classList.toggle('is-alert', wpnav != null && Number(wpnav) > 1500);
+
+    const age = live ? Date.now() / 1000 - Number(t.timestamp) : null;
+    $('teleAge').textContent = age == null ? 'NO DATA' : age.toFixed(1) + 's';
+    return age;
+  }
+
+  /* ---------- state ---------- */
+  function computeState(data, age) {
+    if (!data.connected) return { k: 'offline', txt: 'NO LINK', detail: '' };
+    if (data.pending_decision) return { k: 'decision', txt: 'DECISION PENDING', detail: '' };
+    if (data.prediction && data.prediction.attack_detected) return { k: 'alert', txt: 'ALERT', detail: '' };
+    if (age != null && age > 4) return { k: 'watch', txt: 'WATCH', detail: 'TELEMETRY STALE' };
+    if (data.active_attacks && data.active_attacks.length) {
+      return { k: 'watch', txt: 'WATCH', detail: 'EXERCISE ACTIVE' };
+    }
+    if (protocolStatus === 'confirming') return { k: 'watch', txt: 'WATCH', detail: 'L4 CONFIRMING' };
+    const fix = data.telemetry && data.telemetry.gps_fix_type;
+    if (fix != null && fix < 3 && data.telemetry.timestamp) {
+      return { k: 'watch', txt: 'WATCH', detail: 'NO 3D FIX' };
+    }
+    return { k: 'nominal', txt: 'NOMINAL', detail: '' };
+  }
+
+  function paintState(s) {
+    const chip = $('stateChip');
+    chip.className = 'state is-' + s.k;
+    $('stateText').textContent = s.txt;
+    $('stateDetail').textContent = s.detail || '';
+  }
+
+  /* ---------- verdict ---------- */
+  function paintVerdict(p, s) {
+    const v = $('verdict');
+    v.classList.remove('is-watch', 'is-alert');
+    const detected = p && p.attack_detected;
+    if (detected) {
+      v.classList.add('is-alert');
+      $('vTitle').textContent = p.attack_type_label || String(p.attack_type || 'ATTACK').toUpperCase();
+      $('vDetail').textContent = p.reason || '';
+      $('vLayer').textContent = LAYERS[p.source] || '--';
+      $('vConf').textContent = Number.isFinite(Number(p.confidence)) ? Math.round(p.confidence * 100) + '%' : '--';
+      $('vSource').textContent = (p.source || '--').toUpperCase();
+      $('vFoot').classList.remove('hide');
+      $('vTime').textContent = 'DETECTED ' + new Date().toLocaleTimeString('en-GB', { hour12: false });
+    } else if (s.k === 'watch') {
+      v.classList.add('is-watch');
+      $('vTitle').textContent = 'WATCH';
+      $('vDetail').textContent = {
+        'TELEMETRY STALE': 'No telemetry frame in the last few seconds.',
+        'EXERCISE ACTIVE': 'Red Team scenario running on the injection channel.',
+        'L4 CONFIRMING': 'Protocol model is repeating a flood verdict; not confirmed yet.',
+        'NO 3D FIX': 'GNSS fix below 3D; position and radar are unreliable.'
+      }[s.detail] || '';
+      $('vLayer').textContent = '--'; $('vConf').textContent = '--'; $('vSource').textContent = '--';
+      $('vFoot').classList.add('hide');
+    } else {
+      $('vTitle').textContent = 'NOMINAL';
+      $('vDetail').textContent = '';
+      $('vLayer').textContent = '--'; $('vConf').textContent = '--'; $('vSource').textContent = '--';
+      $('vFoot').classList.add('hide');
+    }
+    $('radar').classList.toggle('is-alert', !!detected);
+    $('radar').classList.toggle('is-watch', !detected && s.k === 'watch');
+  }
+
+  /* ---------- decision ---------- */
+  function paintDecision(d) {
+    const box = $('decision');
+    if (!d) { box.classList.remove('on'); return; }
+    box.classList.add('on');
+    $('dType').textContent = d.attack_type_label || String(d.attack_type || '').toUpperCase();
+    const total = Math.max(0.1, d.deadline - d.created_at);
+    const left = Math.max(0, Number(d.remaining_seconds));
+    $('dBar').style.width = Math.min(100, (left / total) * 100) + '%';
+    $('dSeconds').textContent = left.toFixed(1);
+
+    const box2 = $('dOptions');
+    const key = d.attack_type + ':' + d.created_at;
+    if (box2.dataset.key === key) return;
+    box2.dataset.key = key;
+    box2.textContent = '';
+    d.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.className = 'opt';
+      b.type = 'button';
+      b.dataset.id = o.id;
+      const idx = document.createElement('span');
+      idx.className = 'idx';
+      idx.textContent = String(i + 1).padStart(2, '0');
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      lbl.textContent = o.label;
+      b.appendChild(idx); b.appendChild(lbl);
+      if (o.default) {
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = 'DEFAULT';
+        b.appendChild(tag);
+      }
+      b.addEventListener('click', async () => {
+        box2.querySelectorAll('.opt').forEach((x) => { x.disabled = true; });
+        try {
+          const res = await fetch('/api/decision/' + encodeURIComponent(o.id), { method: 'POST' });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            lbl.textContent = body.error || 'Decision rejected';
+          }
+        } catch (err) {
+          lbl.textContent = 'Server unreachable';
+        }
+      });
+      box2.appendChild(b);
+    });
+  }
+
+  /* ---------- log ---------- */
+  function paintLog(entries, total) {
+    if (typeof total === 'number') $('s_responses').textContent = total;
+    $('logCount').textContent = typeof total === 'number' ? total : (entries ? entries.length : 0);
+    if (!entries || !entries.length) {
+      if (lastLogKey !== '') { $('log').innerHTML = '<div class="empty">No responses fired this session.</div>'; lastLogKey = ''; }
+      return;
+    }
+    const newest = entries[entries.length - 1];
+    const key = entries.length + '|' + newest.timestamp + '|' + newest.action;
+    if (key === lastLogKey) return;
+    lastLogKey = key;
+
+    const box = $('log');
+    box.textContent = '';
+    entries.slice().reverse().forEach((e) => {
+      const row = document.createElement('div');
+      row.className = 'e ' + (e.success ? 'ok' : 'fail');
+      const top = document.createElement('div');
+      top.className = 'top';
+      const tm = document.createElement('span');
+      tm.className = 'tm';
+      tm.textContent = new Date((e.timestamp || 0) * 1000).toLocaleTimeString('en-GB', { hour12: false });
+      const ac = document.createElement('span');
+      ac.className = 'ac';
+      ac.textContent = e.action || 'RESPONSE';
+      const md = document.createElement('span');
+      md.className = 'md';
+      md.textContent = (e.auto ? 'AUTO' : 'MANUAL') + (e.success ? '' : ' / FAILED');
+      top.appendChild(tm); top.appendChild(ac); top.appendChild(md);
+      const dt = document.createElement('div');
+      dt.className = 'dt';
+      dt.textContent = e.detail || '';
+      row.appendChild(top); row.appendChild(dt);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- stream ---------- */
+  const stream = new EventSource('/stream');
+  stream.onmessage = (ev) => {
+    const data = JSON.parse(ev.data);
+    $('hdrLink').textContent = data.connected ? 'SECURE' : 'SEARCHING';
+    const age = updateTelemetry(data.telemetry);
+    updateRadar(data.telemetry || {});
+    const state = computeState(data, age);
+    paintState(state);
+    paintVerdict(data.prediction, state);
+    paintDecision(data.pending_decision);
+    paintLog(data.countermeasure_log, data.countermeasure_count);
+
+    const detected = !!(data.prediction && data.prediction.attack_detected);
+    if (detected && !lastDetected) {
+      eventCount += 1;
+      $('s_events').textContent = eventCount;
+    }
+    lastDetected = detected;
+  };
+  stream.onerror = () => {
+    $('hdrLink').textContent = 'RECONNECTING';
+  };
+
+  function paintLayers(layers) {
+    if (!layers) return;
+    const l1 = layers.layer1 || {}, l2 = layers.layer2 || {}, l3 = layers.layer3 || {}, l4 = layers.layer4 || {};
+    const set = (el, text, cls) => { el.textContent = text; el.className = 'st ' + cls; };
+    set($('l1st'), l1.state === 'loaded' ? (l1.mode === 'multi-class' ? 'MULTI-CLASS' : 'BINARY') : 'OFF',
+        l1.state === 'loaded' ? 'ok' : 'off');
+    set($('l2st'), l2.state === 'loaded' ? 'ACTIVE' : 'OFF', l2.state === 'loaded' ? 'ok' : 'off');
+    set($('l3st'), 'ACTIVE', 'ok');
+    const p = PROTO_STATES[l4.state] || ['IDLE', 'off'];
+    set($('l4st'), p[0], p[1]);
+    protocolStatus = l4.state || 'idle';
+  }
+
+  async function pollStatus() {
+    try {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      paintLayers(data.layers);
+      if (data.connected === false) $('hdrLink').textContent = 'SEARCHING';
+    } catch (err) { /* the stream owns the visible link state */ }
+  }
+
+  function tickClock() {
+    const s = Math.floor((Date.now() - sessionStart) / 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    $('hdrClock').textContent = pad(Math.floor(s / 3600)) + ':' + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60);
+  }
+
+  buildRadar();
+  paintRingLabels();
+  setInterval(tickClock, 1000);
+  setInterval(pollStatus, 2000);
+  pollStatus();
+})();
+</script>
+</body>
+</html>

@@ -1,22 +1,13 @@
-"""Second layer of the Mirsad detection stack (defense in depth):
+"""Layer 3: rule checks on raw telemetry.
 
-    Layer 1 - Random Forest (ai_engine.py): learns from recorded IMU/GPS
-              datasets. Very accurate but limited to the attack types it has
-              actually been trained on (currently GPS spoofing + jamming).
-    Layer 2 - Rule engine (here): direct threshold/signature checks on raw
-              telemetry fields (RSSI, flight mode transitions, sensitive
-              parameters) that are not part of the model's feature set.
-              This layer covers the two scenarios without training data yet
-              (command injection, parameter tampering) and also catches
-              signal jamming from a different signal entirely (radio status,
-              not IMU).
-    Layer 3 - Anomaly model (ai_engine.py): IsolationForest trained only on
-              normal flight, catching anything statistically unusual even
-              outside the known scenarios.
+The ML layers only see the IMU/GPS feature set. This module looks at fields
+they never get: radio link quality, flight mode, and the safety parameters
+that matter in flight. It needs no training data, which is why it is the only
+layer covering parameter tampering today.
 
-Golden rule: no check here returns "detected" from a single reading unless
-it is unambiguous (e.g. a dangerous parameter change) - this keeps false
-positives low.
+Rule of thumb used here: nothing fires on a single reading unless that reading
+is unambiguous on its own (a dangerous parameter change is). Everything else
+needs a short streak, so noise doesn't turn into an alarm.
 """
 
 import time
@@ -44,23 +35,18 @@ class RuleEngine:
         self._jamming_streak = 0
         self._last_mode = None
         self._cmd_injection_flagged_at = 0.0
-        self._cmd_injection_cooldown = 8.0  # seconds before allowing a new flag for the same event
+        self._cmd_injection_cooldown = 8.0  # seconds before the same event can flag again
 
     def evaluate(self, telemetry: dict) -> dict:
-        """Return the strongest hit if more than one rule fires at once."""
+        """Run every rule and return the strongest hit, if any."""
         hits = []
 
-        jamming_hit = self._check_jamming(telemetry)
-        if jamming_hit:
-            hits.append(jamming_hit)
-
-        param_hit = self._check_parameter_tampering(telemetry)
-        if param_hit:
-            hits.append(param_hit)
-
-        cmd_hit = self._check_command_injection(telemetry)
-        if cmd_hit:
-            hits.append(cmd_hit)
+        for check in (self._check_jamming,
+                      self._check_parameter_tampering,
+                      self._check_command_injection):
+            hit = check(telemetry)
+            if hit:
+                hits.append(hit)
 
         if not hits:
             return {'rule_detected': False, 'rule_attack_type': None,
@@ -90,9 +76,8 @@ class RuleEngine:
             return {
                 'attack_type': 'signal_jamming',
                 'confidence': 0.9,
-                'reason': f'RSSI={rssi:.0f} (<{RULE_JAMMING_RSSI_THRESHOLD}) '
-                          f'مع Noise={noise:.0f} (>{RULE_JAMMING_NOISE_THRESHOLD}) '
-                          f'لـ {self._jamming_streak} قراءات متتالية',
+                'reason': f'RSSI {rssi:.0f} below {RULE_JAMMING_RSSI_THRESHOLD} and noise {noise:.0f} '
+                          f'above {RULE_JAMMING_NOISE_THRESHOLD} for {self._jamming_streak} consecutive reads',
             }
         return None
 
@@ -103,24 +88,29 @@ class RuleEngine:
 
         reasons = []
         if wpnav is not None and wpnav > RULE_PARAM_WPNAV_SPEED_MAX:
-            reasons.append(f'WPNAV_SPEED={wpnav:.0f} (أعلى من الحد الآمن {RULE_PARAM_WPNAV_SPEED_MAX:.0f})')
+            reasons.append(f'WPNAV_SPEED {wpnav:.0f} above safe limit {RULE_PARAM_WPNAV_SPEED_MAX:.0f}')
         if fence is not None and fence < RULE_PARAM_FENCE_ENABLE_SAFE:
-            reasons.append('FENCE_ENABLE = 0 (تم تعطيل حدود الطيران الآمنة)')
+            reasons.append('FENCE_ENABLE 0, geofence disabled')
         if fs_thr is not None and fs_thr < RULE_PARAM_FS_THR_ENABLE_SAFE:
-            reasons.append('FS_THR_ENABLE = 0 (تم تعطيل Fail-safe فقد الإشارة)')
+            reasons.append('FS_THR_ENABLE 0, signal-loss failsafe disabled')
 
         if reasons:
             return {
                 'attack_type': 'parameter_tampering',
                 'confidence': 0.95,
-                'reason': ' | '.join(reasons),
+                'reason': '; '.join(reasons),
             }
         return None
 
     def _check_command_injection(self, t):
         mode = t.get('mode', 'UNKNOWN')
-        alt = t.get('relative_alt') or t.get('altitude') or 0.0
         armed = t.get('armed', False)
+
+        # Relative altitude only. Falling back to the absolute altitude here
+        # meant a LAND on the ground (relative 0, absolute ~120 m) looked like
+        # an injected command in flight.
+        alt = t.get('relative_alt')
+        alt = float(alt) if alt is not None else 0.0
 
         result = None
         if (self._last_mode in RULE_CMD_INJECTION_SAFE_MODES
@@ -132,8 +122,8 @@ class RuleEngine:
                 result = {
                     'attack_type': 'command_injection',
                     'confidence': 0.85,
-                    'reason': f'تحويل مفاجئ من {self._last_mode} إلى {mode} '
-                              f'أثناء الطيران (ارتفاع {alt:.1f}م) — أمر غير متوقع للهبوط/العودة',
+                    'reason': f'Mode change {self._last_mode} to {mode} while airborne '
+                              f'at {alt:.1f} m',
                 }
 
         self._last_mode = mode

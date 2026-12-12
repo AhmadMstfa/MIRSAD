@@ -1,21 +1,20 @@
-"""Unified live telemetry reader for ArduPilot SITL over MAVLink.
+"""Live telemetry from ArduPilot SITL.
 
-Every part of the project (Flask app, AI detection, recording scripts) reads
-telemetry from this single source instead of duplicating connection logic.
+Everything that needs telemetry (the Flask app, the detectors, the recording
+scripts) reads it from here, so there is one place that knows how to talk to
+the vehicle.
 
-Notes:
-  - GLOBAL_POSITION_INT can lag until GPS gets a fix, so SIMSTATE is used as
-    an immediate coordinate fallback in simulation.
-  - The trained model expects the full IMU/orientation/magnetic field set by
-    exact column name; any mismatch here silently zeroes those features
-    during live inference.
-  - On connection loss the reader retries automatically instead of dying,
-    which matters mid-demo.
+Two things to keep in mind when editing:
+  - GLOBAL_POSITION_INT can lag until the GPS has a fix, so SIMSTATE is used
+    as a coordinate fallback in SITL.
+  - The trained model looks features up by exact column name. Rename one of
+    the orientation_* or magnetic_field_* keys and live inference quietly
+    feeds zeros into the model.
 
 Usage:
     reader = MavlinkReader('tcp:127.0.0.1:5762')
     reader.start()
-    snapshot = reader.get_telemetry()   # thread-safe dict
+    snapshot = reader.get_telemetry()   # thread-safe copy
     reader.stop()
 """
 
@@ -69,15 +68,13 @@ class MavlinkReader:
         self._lock = threading.Lock()
         self._thread = None
 
-        # Layer 4 (protocol sequence model): rolling window of real message
-        # IDs received, mirroring protocol_features.py so live traffic is
-        # evaluated the same way the model was trained.
+        # Layer 4 input: the last N message IDs in arrival order, same window
+        # the model was trained on.
         from protocol_features import WINDOW_SIZE as _PROTO_WINDOW
         self._msg_id_window = deque(maxlen=_PROTO_WINDOW)
 
-        # Default values for every field the dashboard and AI model expect.
-        # The orientation_*/magnetic_field_* fields must keep these exact
-        # names to match the training data columns.
+        # Every field the dashboard or the model reads, with a sane default so
+        # a half-connected vehicle doesn't throw KeyErrors.
         self.telemetry = {
             'latitude_deg': 0.0,
             'longitude_deg': 0.0,
@@ -123,17 +120,15 @@ class MavlinkReader:
             'magnetic_field_z': 0.0,
             'pressure_altitude': 0.0,
 
-            # Sensitive parameters watched live for the rule engine
-            # (parameter tampering). Not part of the model's feature set;
-            # rule_engine.py reads these directly since the ML model has
-            # no training data for this scenario yet.
+            # Parameters the rule engine watches for tampering. None means
+            # the vehicle hasn't reported them yet.
             'param_wpnav_speed': None,
             'param_fence_enable': None,
             'param_fs_thr_enable': None,
         }
 
-        # Parameters tracked from PARAM_VALUE messages, which arrive
-        # automatically as an ACK for any PARAM_SET, ours or an attacker's.
+        # PARAM_VALUE arrives as the ack for any PARAM_SET on the link,
+        # including an attacker's, which is what makes this usable.
         self._watched_params = {
             'WPNAV_SPEED': 'param_wpnav_speed',
             'FENCE_ENABLE': 'param_fence_enable',
@@ -161,8 +156,7 @@ class MavlinkReader:
 
     # ------------------------------------------------------------------
     def _run_forever(self):
-        """Outer loop that keeps the connection alive: if SITL drops or the
-        link is lost, retry instead of letting the thread die."""
+        """Reconnect loop. A dropped link retries; the thread never dies mid-demo."""
         while not self._stop_flag.is_set():
             try:
                 self._connect_and_listen()
@@ -194,8 +188,7 @@ class MavlinkReader:
         while not self._stop_flag.is_set():
             msg = self.connection.recv_match(blocking=True, timeout=1)
 
-            # No data for 5 seconds straight: treat the connection as dead
-            # and return to the outer loop to retry, instead of blocking forever.
+            # Five seconds of silence means the link is gone; go reconnect.
             if msg is None:
                 if time.time() - last_heartbeat > 5:
                     raise ConnectionError("no data received from SITL in 5 seconds")
@@ -207,8 +200,7 @@ class MavlinkReader:
             if msg_type == 'HEARTBEAT':
                 last_heartbeat = time.time()
 
-            # Layer 4: track every real ID received, in order, so it is
-            # directly comparable to the training data sequences.
+            # Layer 4: keep the IDs in arrival order, same as training.
             try:
                 with self._lock:
                     self._msg_id_window.append(msg.get_msgId())
@@ -233,8 +225,7 @@ class MavlinkReader:
                 t['heading'] = msg.hdg / 100.0 if msg.hdg != 65535 else t['heading']
 
             elif msg_type == 'SIMSTATE':
-                # Immediate coordinate fallback until GPS gets a real fix
-                # (GLOBAL_POSITION_INT can take longer to report valid values).
+                # Coordinates before the GPS has a fix.
                 if t['latitude_deg'] == 0.0 and t['longitude_deg'] == 0.0:
                     t['latitude_deg'] = msg.lat / 1e7
                     t['longitude_deg'] = msg.lng / 1e7
@@ -255,8 +246,8 @@ class MavlinkReader:
                 t['angular_velocity_x'] = msg.rollspeed
                 t['angular_velocity_y'] = msg.pitchspeed
                 t['angular_velocity_z'] = msg.yawspeed
-                # Compute the quaternion ourselves from roll/pitch/yaw rather
-                # than waiting on ATTITUDE_QUATERNION, which SITL rarely sends.
+                # Build the quaternion here; SITL rarely sends
+                # ATTITUDE_QUATERNION.
                 qx, qy, qz, qw = euler_to_quaternion(msg.roll, msg.pitch, msg.yaw)
                 t['orientation_x'] = qx
                 t['orientation_y'] = qy
@@ -273,8 +264,8 @@ class MavlinkReader:
                 t['angular_velocity_z'] = msg.yawspeed
 
             elif msg_type in ('SCALED_IMU', 'SCALED_IMU2', 'RAW_IMU'):
-                # mg -> m/s^2 for SCALED_IMU (milli-g units); RAW_IMU is raw
-                # units but adequate as a relative signal for the model.
+                # SCALED_IMU is in milli-g; RAW_IMU is raw units but fine as a
+                # relative signal.
                 t['linear_acceleration_x'] = msg.xacc / 1000.0 * 9.8
                 t['linear_acceleration_y'] = msg.yacc / 1000.0 * 9.8
                 t['linear_acceleration_z'] = msg.zacc / 1000.0 * 9.8
@@ -328,8 +319,7 @@ class MavlinkReader:
                 t['radio_txbuf'] = msg.txbuf
 
             elif msg_type == 'PARAM_VALUE':
-                # Arrives as an ACK for any PARAM_SET, ours or an attacker's;
-                # this is how sensitive parameters are tracked live.
+                # This is how tampering shows up: the ack carries the new value.
                 try:
                     pname = msg.param_id.strip('\x00') if isinstance(msg.param_id, str) else \
                         msg.param_id.decode('utf-8', 'ignore').strip('\x00')
@@ -340,10 +330,9 @@ class MavlinkReader:
                     t[field] = float(msg.param_value)
 
             elif msg_type == 'HEARTBEAT':
-                # Only read mode from the vehicle itself (target_system), not
-                # from other systems on the MAVLink network (GCS, MAVProxy
-                # modules, etc.) that can send heartbeats with different
-                # base_mode/custom_mode values and corrupt the dashboard.
+                # Only trust the vehicle's own heartbeat. Other systems on the
+                # link (GCS, MAVProxy modules) send their own with different
+                # mode bits and used to scramble the dashboard.
                 if self.connection is not None and \
                         msg.get_srcSystem() != self.connection.target_system:
                     return

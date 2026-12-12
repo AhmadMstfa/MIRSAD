@@ -1,7 +1,7 @@
-"""Fast, resumable training entry point for Mirsad.
+"""One command for the whole pipeline: ingest, train Layer 1, train Layer 4.
 
-Run ``python retrain_all.py``.  It deliberately samples large raw datasets;
-using every row of multi-GB flight logs makes a demo model slower, not better.
+    python retrain_all.py           # normal run
+    python retrain_all.py --quick   # small sample, for a fast rehearsal
 """
 import argparse
 import subprocess

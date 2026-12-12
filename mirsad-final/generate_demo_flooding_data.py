@@ -1,8 +1,8 @@
-"""Create a clearly-labelled demo-only MAVLink flooding sequence.
+"""Write the synthetic MAVLink flooding sequence used for scenario 4.
 
-This is intentionally synthetic and is included only to make scenario 4
-demonstrable when time does not permit collecting a fourth real dataset.
-It trains the protocol layer, never claims to be a real-world dataset.
+There is no public capture for MAVLink flooding, so this is generated: normal
+background traffic with heartbeat bursts mixed in. It is demo data and the
+README says so. Replace it with a real capture when one is available.
 """
 from pathlib import Path
 import numpy as np
