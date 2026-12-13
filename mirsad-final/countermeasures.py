@@ -10,16 +10,30 @@ Every response returns the same shape:
     success - whether the command actually went out on the link
 """
 
+import hashlib
+import os
+import secrets
 import time
 
 from pymavlink import mavutil
 
+# MAVLink2 signing timestamps count 10-microsecond ticks since 2015-01-01T00:00:00Z.
+_MAVLINK_SIGNING_EPOCH = 1420070400
+
 
 class MirsadCountermeasures:
-    def __init__(self, connection):
+    def __init__(self, connection, on_command_sent=None):
         """connection: live MAVLink link with command privileges."""
         self.connection = connection
+        self.on_command_sent = on_command_sent
         self.log = []
+
+    def _notify_command(self, mode):
+        if self.on_command_sent is not None:
+            try:
+                self.on_command_sent(mode)
+            except Exception:
+                pass
 
     def _record(self, action, detail, success):
         entry = {
@@ -45,6 +59,7 @@ class MirsadCountermeasures:
         try:
             self._param_set('GPS_TYPE', 0.0)
             self._param_set('EK3_SRC1_POSXY', 0.0)
+            self._notify_command('RTL')
             self.connection.mav.command_long_send(
                 self.connection.target_system, self.connection.target_component,
                 mavutil.mavlink.MAV_CMD_NAV_RETURN_TO_LAUNCH, 0, 0, 0, 0, 0, 0, 0, 0
@@ -60,6 +75,7 @@ class MirsadCountermeasures:
     def gps_rtl_only(self):
         """Straight RTL, without touching the navigation source."""
         try:
+            self._notify_command('RTL')
             self.connection.mav.command_long_send(
                 self.connection.target_system, self.connection.target_component,
                 mavutil.mavlink.MAV_CMD_NAV_RETURN_TO_LAUNCH, 0, 0, 0, 0, 0, 0, 0, 0
@@ -76,6 +92,7 @@ class MirsadCountermeasures:
     def jamming_loiter_lock(self):
         """Hold position until the link recovers."""
         try:
+            self._notify_command('LOITER')
             self.connection.set_mode('LOITER')
             return self._record(
                 "HOLD: LOITER",
@@ -88,6 +105,7 @@ class MirsadCountermeasures:
     def jamming_rtl(self):
         """Come home now, before the link is gone completely."""
         try:
+            self._notify_command('RTL')
             self.connection.mav.command_long_send(
                 self.connection.target_system, self.connection.target_component,
                 mavutil.mavlink.MAV_CMD_NAV_RETURN_TO_LAUNCH, 0, 0, 0, 0, 0, 0, 0, 0
@@ -123,9 +141,44 @@ class MirsadCountermeasures:
         except Exception as e:
             return self._record("GCS LOCK FAILED", str(e), False)
 
+    def cmd_enable_signing(self, secret_key: bytes | None = None):
+        """Provision a 32-byte MAVLink2 signing key via SETUP_SIGNING and enable local signing."""
+        try:
+            if secret_key is not None:
+                key = bytes(secret_key)
+            else:
+                env_hex = os.environ.get('MIRSAD_SIGNING_KEY_HEX', '').strip()
+                if env_hex:
+                    key = bytes.fromhex(env_hex)
+                else:
+                    key = secrets.token_bytes(32)
+            if len(key) != 32:
+                raise ValueError(f"MAVLink2 signing key must be 32 bytes, got {len(key)}")
+
+            initial_timestamp = max(0, int((time.time() - _MAVLINK_SIGNING_EPOCH) * 100_000))
+            self.connection.mav.setup_signing_send(
+                self.connection.target_system,
+                self.connection.target_component,
+                list(key),
+                initial_timestamp,
+            )
+            if hasattr(self.connection, 'setup_signing'):
+                self.connection.setup_signing(key, sign_outgoing=True)
+
+            fingerprint = hashlib.sha256(key).hexdigest()[:12]
+            return self._record(
+                "ENABLE MAVLINK2 SIGNING",
+                f"SETUP_SIGNING sent (key fp {fingerprint}) and local MAVLink2 signing enabled; "
+                "unsigned packets are rejected once accepted by the autopilot (on PX4 also set MAV_HASH_CHK_EN=1)",
+                True,
+            )
+        except Exception as e:
+            return self._record("MAVLINK2 SIGNING FAILED", str(e), False)
+
     def cmd_hold_position(self):
         """Freeze in place until the command source is verified."""
         try:
+            self._notify_command('LOITER')
             self.connection.set_mode('LOITER')
             return self._record(
                 "HOLD POSITION (LOITER)",
@@ -160,6 +213,7 @@ class MirsadCountermeasures:
     def param_emergency_land(self):
         """Land on the spot when reverting isn't enough."""
         try:
+            self._notify_command('LAND')
             self.connection.mav.command_long_send(
                 self.connection.target_system, self.connection.target_component,
                 mavutil.mavlink.MAV_CMD_NAV_LAND, 0, 0, 0, 0, 0, 0, 0, 0
@@ -203,6 +257,7 @@ class MirsadCountermeasures:
             ],
             'command_injection': [
                 {'id': 'cmd_lock_to_gcs', 'label': 'Accept commands only from the GCS system ID', 'default': True, 'fn': self.cmd_lock_to_gcs},
+                {'id': 'cmd_enable_signing', 'label': 'Enable MAVLink2 signing (SETUP_SIGNING)', 'default': False, 'fn': self.cmd_enable_signing},
                 {'id': 'cmd_hold_position', 'label': 'Hold position (LOITER)', 'default': False, 'fn': self.cmd_hold_position},
                 {'id': 'monitor_only', 'label': 'Monitor only', 'default': False, 'fn': self.monitor_only},
             ],

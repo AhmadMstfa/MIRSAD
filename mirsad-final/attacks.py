@@ -34,8 +34,9 @@ class BaseAttack:
 
     name = "base"
 
-    def __init__(self, connection_string=ATTACK_CONNECTION):
+    def __init__(self, connection_string=ATTACK_CONNECTION, source_system=255):
         self.connection_string = connection_string
+        self.source_system = source_system
         self.connection = None
         self.connected = False
         self._running = False
@@ -46,7 +47,9 @@ class BaseAttack:
 
     def connect(self):
         if self.connection is None:
-            self.connection = mavutil.mavlink_connection(self.connection_string)
+            self.connection = mavutil.mavlink_connection(
+                self.connection_string, source_system=self.source_system
+            )
             self.connection.wait_heartbeat(timeout=15)
             # wait_heartbeat gives up quietly in some pymavlink versions, so
             # check for an actual vehicle. Without MAVProxy's output channel
@@ -192,11 +195,15 @@ class SignalJammingAttack(BaseAttack):
 class CommandInjectionAttack(BaseAttack):
     """Scenario 3: command injection.
 
-    Sends an unsigned MAV_CMD_NAV_LAND from an untrusted station, as if an
-    attacker had taken the link.
+    Sends an unsigned MAV_CMD_NAV_LAND from an untrusted station (sysid 99),
+    as if an attacker had taken the link. A real adversary can also spoof
+    SYSID_GCS=255, which is why MAVLink2 signing is the real protocol fix.
     """
 
     name = "command_injection"
+
+    def __init__(self, connection_string=ATTACK_CONNECTION):
+        super().__init__(connection_string, source_system=99)
 
     def _run(self):
         self.connect()

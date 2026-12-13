@@ -55,6 +55,19 @@ html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
 .state.is-alert .txt,.state.is-decision .txt{color:var(--alert);}
 .state.is-decision .led{animation:ledPulse 1.1s steps(1,end) infinite;}
 .state.is-offline .txt{color:var(--ink-3);}
+.replay-badge{display:none;font-family:var(--mono);font-size:9px;letter-spacing:.14em;padding:3px 8px;
+  border:1px solid rgba(134,176,171,.5);color:var(--accent);background:rgba(134,176,171,.08);text-transform:uppercase;}
+.replay-badge.on{display:inline-block;}
+.replay-bar{display:none;gap:6px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);
+  background:var(--surface-2);margin-top:12px;}
+.replay-bar.on{display:flex;align-items:center;}
+.replay-bar .rl{font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--ink-3);
+  text-transform:uppercase;margin-right:6px;}
+.rbtn{background:var(--surface);border:1px solid var(--line-2);color:var(--ink-2);padding:5px 9px;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}
+.rbtn:hover{border-color:var(--accent);color:var(--ink);}
+.rbtn.active{border-color:var(--alert);color:var(--alert);background:rgba(196,85,77,.08);}
+.rbtn.active.is-normal{border-color:var(--nominal);color:var(--nominal);background:rgba(111,157,114,.08);}
 @keyframes ledPulse{0%,100%{opacity:1;}50%{opacity:.25;}}
 
 /* ---------- layout ---------- */
@@ -243,6 +256,7 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;
   <div class="brand">
     <span class="wm">MIRSAD</span>
     <span class="sub">UAV Cyber-Defence / Blue Team</span>
+    <span class="replay-badge" id="replayBadge">REPLAY MODE</span>
   </div>
   <div class="hdr-right">
     <div class="meta">
@@ -382,6 +396,16 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;
         <div id="dOptions"></div>
       </div>
     </div>
+
+    <div class="replay-bar" id="replayBar">
+      <span class="rl">Replay scenario</span>
+      <button type="button" class="rbtn is-normal" data-sc="normal">Normal</button>
+      <button type="button" class="rbtn" data-sc="gps_spoofing">GPS Spoof</button>
+      <button type="button" class="rbtn" data-sc="signal_jamming">Jamming</button>
+      <button type="button" class="rbtn" data-sc="mavlink_flooding">Flooding</button>
+      <button type="button" class="rbtn" data-sc="command_injection">Cmd Inject</button>
+      <button type="button" class="rbtn" data-sc="parameter_tampering">Param Tamper</button>
+    </div>
     </div>
     </div>
   </section>
@@ -424,7 +448,7 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;
     anomaly: 'L2 ANOMALY',
     rule: 'L3 RULES',
     protocol_ml: 'L4 PROTOCOL',
-    attack_console: 'RED TEAM CHANNEL'
+    attack_console: 'CONSOLE BRIDGE (DEMO)'
   };
   const PROTO_STATES = {
     idle: ['IDLE', 'off'], warming_up: ['WARMING', 'off'], normal: ['NOMINAL', 'ok'],
@@ -635,12 +659,13 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;
     v.classList.remove('is-watch', 'is-alert');
     const detected = p && p.attack_detected;
     if (detected) {
-      v.classList.add('is-alert');
+      const isBridge = p.source === 'attack_console' || p.bridge_only;
+      v.classList.add(isBridge ? 'is-watch' : 'is-alert');
       $('vTitle').textContent = p.attack_type_label || String(p.attack_type || 'ATTACK').toUpperCase();
       $('vDetail').textContent = p.reason || '';
       $('vLayer').textContent = LAYERS[p.source] || '--';
-      $('vConf').textContent = Number.isFinite(Number(p.confidence)) ? Math.round(p.confidence * 100) + '%' : '--';
-      $('vSource').textContent = (p.source || '--').toUpperCase();
+      $('vConf').textContent = isBridge ? 'N/A' : (p.confidence != null && Number.isFinite(Number(p.confidence)) ? Math.round(p.confidence * 100) + '%' : '--');
+      $('vSource').textContent = isBridge ? 'BRIDGE ONLY' : (p.source || '--').toUpperCase();
       $('vFoot').classList.remove('hide');
       $('vTime').textContent = 'DETECTED ' + new Date().toLocaleTimeString('en-GB', { hour12: false });
     } else if (s.k === 'watch') {
@@ -753,10 +778,31 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;
   }
 
   /* ---------- stream ---------- */
+  function paintReplay(data) {
+    const on = !!data.replay_mode;
+    $('replayBadge').classList.toggle('on', on);
+    $('replayBar').classList.toggle('on', on);
+    if (on) {
+      const activeSc = data.replay_scenario || 'normal';
+      document.querySelectorAll('#replayBar .rbtn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.sc === activeSc);
+      });
+    }
+  }
+
+  document.querySelectorAll('#replayBar .rbtn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await fetch('/api/replay/scenario/' + encodeURIComponent(btn.dataset.sc), { method: 'POST' });
+      } catch (err) { /* stream will reflect status */ }
+    });
+  });
+
   const stream = new EventSource('/stream');
   stream.onmessage = (ev) => {
     const data = JSON.parse(ev.data);
-    $('hdrLink').textContent = data.connected ? 'SECURE' : 'SEARCHING';
+    $('hdrLink').textContent = data.replay_mode ? 'REPLAY' : (data.connected ? 'SECURE' : 'SEARCHING');
+    paintReplay(data);
     const age = updateTelemetry(data.telemetry);
     updateRadar(data.telemetry || {});
     const state = computeState(data, age);

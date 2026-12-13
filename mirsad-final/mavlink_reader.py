@@ -25,10 +25,20 @@ from collections import deque
 from pymavlink import mavutil
 
 try:
-    from config import TELEMETRY_CONNECTION, MAVLINK_RECONNECT_DELAY_SECONDS
+    from config import (
+        TELEMETRY_CONNECTION, MAVLINK_RECONNECT_DELAY_SECONDS,
+        TRUSTED_GCS_SYSIDS, RULE_CMD_INJECTION_SAFE_MODES,
+    )
 except ImportError:
     TELEMETRY_CONNECTION = 'tcp:127.0.0.1:5762'
     MAVLINK_RECONNECT_DELAY_SECONDS = 3
+    TRUSTED_GCS_SYSIDS = (255,)
+    RULE_CMD_INJECTION_SAFE_MODES = ('GUIDED', 'AUTO', 'LOITER', 'STABILIZE', 'ALT_HOLD', 'POSHOLD')
+
+_ARDUPILOT_COPTER_MODES = {
+    0: 'STABILIZE', 2: 'ALT_HOLD', 3: 'AUTO', 4: 'GUIDED',
+    5: 'LOITER', 6: 'RTL', 9: 'LAND', 16: 'POSHOLD',
+}
 
 
 def euler_to_quaternion(roll, pitch, yaw):
@@ -125,6 +135,17 @@ class MavlinkReader:
             'param_wpnav_speed': None,
             'param_fence_enable': None,
             'param_fs_thr_enable': None,
+
+            # Command-source & failsafe context so normal operator RTL/LAND
+            # and autopilot failsafes do not trigger command-injection alarms.
+            'operator_commanded_mode': None,
+            'operator_command_ts': 0.0,
+            'failsafe_active': False,
+            'last_failsafe_ts': 0.0,
+            'last_failsafe_reason': None,
+            'last_cmd_src_sysid': None,
+            'last_cmd_mode': None,
+            'last_cmd_ts': 0.0,
         }
 
         # PARAM_VALUE arrives as the ack for any PARAM_SET on the link,
@@ -153,6 +174,14 @@ class MavlinkReader:
         """Most recent N message IDs, in arrival order, used by ai_engine.py for Layer 4."""
         with self._lock:
             return list(self._msg_id_window)
+
+    def record_operator_command(self, mode: str, ts: float | None = None):
+        """Whitelist an authorised operator or MIRSAD-initiated mode change."""
+        if not mode:
+            return
+        with self._lock:
+            self.telemetry['operator_commanded_mode'] = str(mode).upper()
+            self.telemetry['operator_command_ts'] = float(ts if ts is not None else time.time())
 
     # ------------------------------------------------------------------
     def _run_forever(self):
@@ -329,6 +358,45 @@ class MavlinkReader:
                 if field:
                     t[field] = float(msg.param_value)
 
+            elif msg_type == 'STATUSTEXT':
+                raw_text = getattr(msg, 'text', '')
+                text = raw_text.decode('utf-8', 'ignore') if isinstance(raw_text, bytes) else str(raw_text)
+                text = text.strip('\x00').strip()
+                low = text.lower()
+                if 'failsafe' in low or ('battery' in low and any(w in low for w in ('low', 'rtl', 'land'))):
+                    t['failsafe_active'] = True
+                    t['last_failsafe_ts'] = t['timestamp']
+                    t['last_failsafe_reason'] = text
+
+            elif msg_type == 'COMMAND_LONG':
+                cmd = int(getattr(msg, 'command', 0) or 0)
+                src = msg.get_srcSystem() if hasattr(msg, 'get_srcSystem') else None
+                target_mode = None
+                if cmd == mavutil.mavlink.MAV_CMD_NAV_LAND:
+                    target_mode = 'LAND'
+                elif cmd == mavutil.mavlink.MAV_CMD_NAV_RETURN_TO_LAUNCH:
+                    target_mode = 'RTL'
+                elif cmd == mavutil.mavlink.MAV_CMD_DO_SET_MODE:
+                    target_mode = _ARDUPILOT_COPTER_MODES.get(int(getattr(msg, 'param2', -1)))
+                if target_mode:
+                    t['last_cmd_src_sysid'] = src
+                    t['last_cmd_mode'] = target_mode
+                    t['last_cmd_ts'] = t['timestamp']
+                    if src in TRUSTED_GCS_SYSIDS and target_mode in ('LAND', 'RTL'):
+                        t['operator_commanded_mode'] = target_mode
+                        t['operator_command_ts'] = t['timestamp']
+
+            elif msg_type == 'SET_MODE':
+                src = msg.get_srcSystem() if hasattr(msg, 'get_srcSystem') else None
+                target_mode = _ARDUPILOT_COPTER_MODES.get(int(getattr(msg, 'custom_mode', -1)))
+                if target_mode:
+                    t['last_cmd_src_sysid'] = src
+                    t['last_cmd_mode'] = target_mode
+                    t['last_cmd_ts'] = t['timestamp']
+                    if src in TRUSTED_GCS_SYSIDS and target_mode in ('LAND', 'RTL'):
+                        t['operator_commanded_mode'] = target_mode
+                        t['operator_command_ts'] = t['timestamp']
+
             elif msg_type == 'HEARTBEAT':
                 # Only trust the vehicle's own heartbeat. Other systems on the
                 # link (GCS, MAVProxy modules) send their own with different
@@ -341,6 +409,8 @@ class MavlinkReader:
                     t['mode'] = mavutil.mode_string_v10(msg)
                 except Exception:
                     pass
+                if t['mode'] in RULE_CMD_INJECTION_SAFE_MODES:
+                    t['failsafe_active'] = False
 
 
 if __name__ == "__main__":

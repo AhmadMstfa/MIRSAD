@@ -10,34 +10,49 @@ Four independent layers, so one weak spot doesn't blind the whole system:
 
 | Layer | File | What it looks at |
 |---|---|---|
-| 1 | `ai_engine.py` | Random Forest on IMU/GPS telemetry |
+| 1 | `ai_engine.py`, `derived_features.py` | Random Forest on 5 location-free features (`velocity`, `horizontal_speed`, `velocity_up`, `\|a\|`, `\|w\|`) |
 | 2 | `ai_engine.py` | IsolationForest, trained on normal flight only |
-| 3 | `rule_engine.py` | Raw fields the model never sees: RSSI, flight mode, parameters |
-| 4 | `ai_engine.py` | Random Forest on MAVLink message-ID sequences |
+| 3 | `rule_engine.py` | Raw fields the model never sees: GNSS consistency (position jump + EKF variance), RSSI/noise, operator/failsafe-aware flight mode, parameters |
+| 4 | `ai_engine.py` | Random Forest on MAVLink message-ID sequences (real GUIDE/HCRL HITL flood captures) |
 
 When more than one layer fires, a named telemetry classification wins over a
 named protocol classification, which wins over a rule hit, which wins over an
 anomaly. An anomaly with no name is still reported, as "unclassified".
 
-### What the shipped build actually detects
+### What the build actually detects
 
 | Scenario | Detected | By |
 |---|---|---|
-| GPS spoofing | yes | Layer 1 |
-| Signal jamming | yes | Layer 1, Layer 3 (RSSI/noise), Layer 4 (flood signature) |
-| Command injection | yes | Layer 3 (sudden LAND/RTL while airborne) |
+| GPS spoofing | yes | Layer 3 GNSS consistency rule (jump speed + EKF variance streak) and Layer 1 |
+| Signal jamming | yes | Layer 3 (RSSI/noise) and Layer 4 (flood signature when present) |
+| MAVLink flooding | yes | Layer 4 (trained on real GUIDE/HCRL heartbeat, ping, and request floods) |
+| Command injection | yes | Layer 3 (uncommanded/untrusted-sysid LAND/RTL while airborne; ignores operator RTL & failsafes) |
 | Parameter tampering | yes | Layer 3 (WPNAV_SPEED, FENCE_ENABLE, FS_THR_ENABLE) |
-| MAVLink flooding | after a retrain | Layer 4, on the synthetic sequence in the repo |
 
-Two things about Layer 4 worth knowing before a demo:
+Two things about Layer 4 worth knowing:
 
-* The shipped `mirsad_protocol_brain.pkl` was trained on normal, jamming and
-  command-injection windows. It has **no flooding class**: the synthetic
-  flooding data ships in `Mirsad_Data/incoming_datasets/mavlink_flooding/` but
-  was never folded into that pickle. `python retrain_all.py` adds it.
-* Its command-injection class could not be separated from normal traffic in
-  the training features (the two are statistically identical), so it is not
-  trusted on its own. Command injection is caught by the rule engine.
+* Layer 4 now trains on real hardware-in-the-loop (GUIDE/HCRL) heartbeat, ping,
+  and request flood captures under `Mirsad_Data/incoming_datasets/mavlink_flooding/`
+  (class 4; legacy class 2 protocol predictions also map to `mavlink_flooding`).
+  The synthetic flooding generator was moved to `Mirsad_Data/demo_only/`.
+* Its command-injection class cannot be separated cleanly from normal traffic on
+  message IDs alone when tested on unseen capture files, so Layer 3 handles
+  command injection.
+
+### Honest evaluation metrics (`python evaluate_models.py`)
+
+Run `python evaluate_models.py` to reproduce `reports/model_evaluation.md` and
+`reports/model_evaluation.json` from the CSVs without loading any shipped pickle:
+
+| Evaluation | Metric | Result |
+|---|---|---|
+| Legacy Layer 1 (21 cols, random split) | Accuracy / Normal FAR | 99.7% / 0.0% (memorised Zurich lat 47.4 vs Japan lat 36.2) |
+| Shortcut proof (`latitude_deg > 40` rule) | Spoof Precision / Recall | 91.8% / 99.2% |
+| Fixed Layer 1 (5 location-free cols, 5-fold block CV) | Accuracy / Normal FAR | 94.9% / 14.7% |
+| Fixed Layer 1 cross-dataset (unseen HackRF flight) | Spoof Recall / Normal FAR | 20.2% / 3.1% (why Layer 3 GNSS carries live spoofing) |
+| Layer 3 GNSS rule (4 unseen PX4 `.ulg` flights) | Spoof Recall / Normal FAR | 62.2–62.8% (100% of flights) / 0.0% on normal flights |
+| Layer 4 Raw Leave-One-File-Out | Accuracy / Normal FAR | 78.1% / 32.6% |
+| Layer 4 Gated Leave-One-File-Out | Flood Precision / Recall / Normal FAR | 100.0% / 66.1% / 0.0% |
 
 ### Why Layer 4 is gated
 
@@ -106,9 +121,30 @@ scrolling column on a phone. Nothing depends on a fixed viewport width.
 
 ```bash
 pip install -r requirements.txt
+python retrain_all.py   # builds mirsad_ai_brain_full.pkl and mirsad_protocol_brain.pkl locally
 ```
 
-1. Start ArduPilot SITL.
+The ~46 MB `.pkl` model binaries are excluded from git (`mirsad_ai_brain_full.pkl` and
+`mirsad_protocol_brain.pkl` are in `.gitignore`); generate them locally with
+`python retrain_all.py` (or fetch them from GitHub Releases if provided).
+
+### Option A: Zero-SITL Replay Mode (recommended for reliable demos)
+
+Stream real recorded flight telemetry and real GUIDE/HCRL MAVLink captures through
+the full 4-layer stack without needing ArduPilot SITL or MAVProxy:
+
+```bash
+python app.py --replay
+```
+
+Optional flags: `--replay-speed 2.0`, `--replay-scenario gps_spoofing`,
+`--replay-csv <path>`, `--replay-tlog <path>`. Switch scenarios directly from the
+dashboard replay bar or `/attack-console`.
+
+### Option B: Live ArduPilot SITL
+
+1. Start ArduPilot SITL. If demonstrating `GPS_INPUT` spoofing injection, set
+   `GPS1_TYPE=14` in SITL so the autopilot accepts MAVLink `GPS_INPUT` frames.
 2. In MAVProxy, give the attack console its own output channel. Without this
    the Red Team console can't inject anything and will show FAILED:
    ```
@@ -120,6 +156,21 @@ pip install -r requirements.txt
    ```
 4. Open `http://127.0.0.1:5000` for the Blue Team dashboard and
    `http://127.0.0.1:5000/attack-console` for the Red Team console.
+   - **Note on Console Bridge:** RF jamming is not visible on software SITL telemetry;
+     if an attack runs on the injection channel without returning on telemetry, the
+     dashboard marks it explicitly as `CONSOLE BRIDGE (DEMO)` (`BRIDGE ONLY`,
+     confidence `N/A`) rather than faking a sensor detection.
+   - **MAVLink2 Signing:** Command-injection countermeasures include both
+     `Accept commands only from the GCS system ID` (`MAV_OPTIONS=1`) and
+     `Enable MAVLink2 signing (SETUP_SIGNING)` (provisions a 32-byte key from
+     `MIRSAD_SIGNING_KEY_HEX` or `secrets.token_bytes(32)` and enables local signing).
+
+### Backup video checklist (demo day)
+1. Start `python app.py --replay` and open `http://127.0.0.1:5000`.
+2. Record 10s of `Normal` flight (`NOMINAL` state, live radar track).
+3. Trigger `GPS Spoof` -> show `L3 RULES` detection (`GNSS inconsistent`) -> pick `Isolate GPS, dead reckoning, RTL`.
+4. Trigger `Flooding` -> show `L4 PROTOCOL` `mavlink_flooding` detection -> pick `Hold in LOITER`.
+5. Trigger `Cmd Inject` -> show `Enable MAVLink2 signing (SETUP_SIGNING)` in the response log.
 
 The server binds to `127.0.0.1` by default because the attack endpoints send
 real MAVLink commands and have no authentication. To open the dashboard from
@@ -193,49 +244,48 @@ command). A stationary hover won't show a measurable change from a
 
 ### The flooding sequence
 
-There is no public MAVLink flooding capture, so Layer 4's fourth class uses a
-synthetic sequence generated by:
-
-```bash
-python generate_demo_flooding_data.py
-```
-
-It is demo data and labelled as such in the console. Replace it with a real
-capture when you have one.
+Layer 4 now trains on real hardware-in-the-loop flood captures (`heartbeat`,
+`ping`, and `request` floods from the public GUIDE/HCRL dataset) in
+`Mirsad_Data/incoming_datasets/mavlink_flooding/`. The synthetic generator
+(`python generate_demo_flooding_data.py`) writes to `Mirsad_Data/demo_only/`
+so synthetic data never enters model training.
 
 ## Project layout
 
 ```
-mirsad/
-├── app.py                    Flask app, SSE, decision engine
-├── mavlink_reader.py         Live telemetry from SITL
+mirsad-final/
+├── app.py                    Flask app, SSE, decision engine, --replay mode
+├── mavlink_reader.py         Live telemetry, STATUSTEXT failsafes, GCS command tracking
+├── replay_reader.py          Zero-SITL replay reader using recorded logs & captures
 ├── ai_engine.py              Layers 1, 2 and 4, and result merging
-├── rule_engine.py            Layer 3
+├── derived_features.py       Location-free Layer 1 feature builder
+├── rule_engine.py            Layer 3 (GNSS consistency, RF jamming, params, cmd injection)
 ├── protocol_features.py      Feature extraction for Layer 4 (training and live)
 ├── mavlink_bytestream.py     Message IDs out of pcap/tlog/bin files
-├── attacks.py                The four demo attacks
+├── evaluate_models.py        Honest block-CV, cross-dataset, Layer 3 & gated LOFO metrics
+├── attacks.py                The four demo attacks (CommandInjection uses sysid 99)
 ├── attack_manager.py         Which attack is running, and in what state
-├── countermeasures.py        Response options per attack type
-├── config.py                 Connections, thresholds, timings
-├── ingest_all.py             Dataset ingestion for every supported format
+├── countermeasures.py        Response options incl. GCS lock & SETUP_SIGNING
+├── config.py                 Connections, thresholds, trusted GCS sysids, timings
+├── ingest_all.py             Dataset ingestion (allow_pickle=False on .npy)
 ├── retrain_all.py            Ingest, then train Layer 1 and Layer 4
-├── train_mirsad_ai.py        Trains Layer 1 and Layer 2
+├── train_mirsad_ai.py        Trains Layer 1 (location-free) and Layer 2
 ├── train_protocol_model.py   Trains Layer 4
-├── ulog_to_training_csv.py   PX4 ULog to training CSV
-├── record_baseline.py        Records normal flight from SITL
-├── record_scenario.py        Records an active attack from SITL
-├── generate_demo_flooding_data.py   Synthetic flooding data for the demo
-├── tests/                    Unit tests for the rules and decision engine
+├── ulog_to_training_csv.py   PX4 ULog converter (vehicle_imu & sensor_combined support)
+├── business/                 One-pager, 12-slide pitch deck (.md & .pptx), 25s Q&A drill
+├── reports/                  Generated model_evaluation.md and model_evaluation.json
+├── tests/                    34 unit tests (no SITL needed)
 ├── templates/
 │   ├── dashboard.html        Blue Team dashboard
 │   └── attack_console.html   Red Team console
 └── Mirsad_Data/
     ├── incoming_datasets/    Input
+    ├── demo_only/            Synthetic demo-only sequence (excluded from training)
     └── processed/            Output, generated by ingest_all.py
 ```
 
 `mirsad_ai_brain_full.pkl` (Layers 1 and 2) and `mirsad_protocol_brain.pkl`
-(Layer 4) are loaded at startup if they are in the project root.
+(Layer 4) are loaded at startup if present locally (retrain with `python retrain_all.py`).
 
 ## Notes for a live demo
 
@@ -268,8 +318,10 @@ the entry; the folder inside the repo still works.
 ## Tests
 
 ```bash
-python -m unittest discover -s tests
+python -I -m unittest discover -s tests -v
 ```
 
-Covers the rule engine, the decision state machine and the Layer 4 gate. It
-does not need SITL.
+34 unit tests covering `derived_features`, the GNSS consistency rule,
+operator/failsafe-aware command injection, Layer 4 class mapping & gating,
+countermeasures (`MAV_OPTIONS=1` & `SETUP_SIGNING`), `.npy` pickle security,
+the decision state machine, and zero-SITL replay mode. Does not need SITL.

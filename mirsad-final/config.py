@@ -70,6 +70,10 @@ RULE_PARAM_FS_THR_ENABLE_SAFE = 1.0
 # one of these while airborne is a strong sign of an unauthorised command.
 RULE_CMD_INJECTION_SAFE_MODES = ('GUIDED', 'AUTO', 'LOITER', 'STABILIZE', 'ALT_HOLD', 'POSHOLD')
 RULE_CMD_INJECTION_MIN_ALT = 3.0          # metres of relative altitude; must be airborne
+TRUSTED_GCS_SYSIDS = (255,)               # GCS system IDs allowed to command RTL/LAND
+RULE_CMD_OPERATOR_WINDOW_SECONDS = 10.0   # window after an operator/MIRSAD RTL/LAND command
+RULE_CMD_FAILSAFE_WINDOW_SECONDS = 10.0   # window after an autopilot failsafe event
+RULE_FAILSAFE_BATTERY_PCT = 15.0          # low-battery threshold treated as valid failsafe
 
 # GNSS consistency (GPS spoofing without the ML model). A position fix that
 # moves further than the vehicle could have flown, or an EKF that stops

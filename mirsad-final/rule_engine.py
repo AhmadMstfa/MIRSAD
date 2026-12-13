@@ -19,10 +19,16 @@ try:
         RULE_JAMMING_CONSECUTIVE_HITS, RULE_PARAM_WPNAV_SPEED_MAX,
         RULE_PARAM_FENCE_ENABLE_SAFE, RULE_PARAM_FS_THR_ENABLE_SAFE,
         RULE_CMD_INJECTION_SAFE_MODES, RULE_CMD_INJECTION_MIN_ALT,
+        TRUSTED_GCS_SYSIDS, RULE_CMD_OPERATOR_WINDOW_SECONDS,
+        RULE_CMD_FAILSAFE_WINDOW_SECONDS, RULE_FAILSAFE_BATTERY_PCT,
         RULE_GPS_MAX_JUMP_SPEED, RULE_GPS_MIN_JUMP_METRES, RULE_GPS_SPEED_MARGIN,
         RULE_GPS_EKF_VARIANCE_THRESHOLD, RULE_GPS_EKF_CONSECUTIVE_HITS,
     )
 except ImportError:
+    TRUSTED_GCS_SYSIDS = (255,)
+    RULE_CMD_OPERATOR_WINDOW_SECONDS = 10.0
+    RULE_CMD_FAILSAFE_WINDOW_SECONDS = 10.0
+    RULE_FAILSAFE_BATTERY_PCT = 15.0
     RULE_GPS_MAX_JUMP_SPEED = 60.0
     RULE_GPS_MIN_JUMP_METRES = 30.0
     RULE_GPS_SPEED_MARGIN = 15.0
@@ -47,7 +53,7 @@ class RuleEngine:
     def __init__(self):
         self._jamming_streak = 0
         self._last_mode = None
-        self._cmd_injection_flagged_at = 0.0
+        self._cmd_injection_flagged_at = None
         self._cmd_injection_cooldown = 8.0  # seconds before the same event can flag again
         self._last_fix = None               # (lat, lon, timestamp) of the previous position
         self._ekf_streak = 0
@@ -182,19 +188,49 @@ class RuleEngine:
         alt = t.get('relative_alt')
         alt = float(alt) if alt is not None else 0.0
 
+        ts = float(t.get('timestamp') or 0.0) or time.time()
         result = None
         if (self._last_mode in RULE_CMD_INJECTION_SAFE_MODES
                 and mode in ('LAND', 'RTL')
                 and armed and alt > RULE_CMD_INJECTION_MIN_ALT):
-            now = time.time()
-            if now - self._cmd_injection_flagged_at > self._cmd_injection_cooldown:
-                self._cmd_injection_flagged_at = now
-                result = {
-                    'attack_type': 'command_injection',
-                    'confidence': 0.85,
-                    'reason': f'Mode change {self._last_mode} to {mode} while airborne '
-                              f'at {alt:.1f} m',
-                }
+            cmd_src = t.get('last_cmd_src_sysid')
+            cmd_ts = float(t.get('last_cmd_ts') or 0.0)
+            recent_cmd = cmd_src is not None and (
+                cmd_ts == 0.0 or 0.0 <= (ts - cmd_ts) <= RULE_CMD_OPERATOR_WINDOW_SECONDS
+            )
+            untrusted_src = recent_cmd and int(cmd_src) not in TRUSTED_GCS_SYSIDS
+
+            op_mode = t.get('operator_commanded_mode')
+            op_ts = float(t.get('operator_command_ts') or 0.0)
+            operator_ok = (op_mode == mode) and (
+                op_ts == 0.0 or 0.0 <= (ts - op_ts) <= RULE_CMD_OPERATOR_WINDOW_SECONDS
+            )
+
+            fs_active = bool(t.get('failsafe_active', False))
+            fs_ts = float(t.get('last_failsafe_ts') or 0.0)
+            fs_recent = fs_ts > 0.0 and 0.0 <= (ts - fs_ts) <= RULE_CMD_FAILSAFE_WINDOW_SECONDS
+            batt = t.get('battery_remaining')
+            low_batt = batt is not None and 0.0 < float(batt) <= RULE_FAILSAFE_BATTERY_PCT
+            failsafe_ok = fs_active or fs_recent or low_batt
+
+            if untrusted_src or not (operator_ok or failsafe_ok):
+                if (self._cmd_injection_flagged_at is None
+                        or ts < self._cmd_injection_flagged_at
+                        or (ts - self._cmd_injection_flagged_at) > self._cmd_injection_cooldown):
+                    self._cmd_injection_flagged_at = ts
+                    if untrusted_src:
+                        reason = (f'Mode change {self._last_mode} to {mode} while airborne '
+                                  f'at {alt:.1f} m from untrusted sysid {int(cmd_src)}')
+                        conf = 0.9
+                    else:
+                        reason = (f'Uncommanded mode change {self._last_mode} to {mode} while airborne '
+                                  f'at {alt:.1f} m (no matching operator command or failsafe)')
+                        conf = 0.85
+                    result = {
+                        'attack_type': 'command_injection',
+                        'confidence': conf,
+                        'reason': reason,
+                    }
 
         self._last_mode = mode
         return result

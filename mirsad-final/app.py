@@ -12,16 +12,20 @@ Run:
     5. http://127.0.0.1:5000
 """
 
+import argparse
 import json
+import os
 import threading
 import time
 
-from flask import Flask, Response, jsonify, render_template
+from flask import Flask, Response, jsonify, render_template, request
 
 from mavlink_reader import MavlinkReader
 from attack_manager import AttackManager
 from countermeasures import MirsadCountermeasures
 from ai_engine import AIEngine, ATTACK_TYPE_LABELS
+from rule_engine import RuleEngine
+from replay_reader import ReplayReader, REPLAY_SCENARIOS
 from config import (
     FLASK_HOST, FLASK_PORT, FLASK_DEBUG, SSE_INTERVAL_SECONDS,
     DECISION_TIMEOUT_SECONDS, DECISION_COOLDOWN_SECONDS,
@@ -29,7 +33,11 @@ from config import (
 
 app = Flask(__name__)
 
-reader = MavlinkReader()
+reader = (
+    ReplayReader()
+    if os.environ.get('MIRSAD_REPLAY', '').strip() in ('1', 'true', 'yes')
+    else MavlinkReader()
+)
 attack_manager = AttackManager()
 ai_engine = AIEngine()
 
@@ -67,7 +75,10 @@ class DecisionEngine:
 
     def _get_countermeasures(self):
         if self.countermeasures is None and self.reader.connection is not None:
-            self.countermeasures = MirsadCountermeasures(self.reader.connection)
+            self.countermeasures = MirsadCountermeasures(
+                self.reader.connection,
+                on_command_sent=getattr(self.reader, 'record_operator_command', None),
+            )
         return self.countermeasures
 
     def _loop(self):
@@ -96,7 +107,8 @@ class DecisionEngine:
         one-way, so those packets don't necessarily come back on the telemetry
         stream and the detector would see nothing. This only covers scenarios
         started from this console, and only once the attack thread is actually
-        connected; a real detection always wins.
+        connected; a real detection always wins. Marked explicitly as
+        bridge_only with no synthetic confidence score.
         """
         if prediction.get('attack_detected'):
             return prediction
@@ -110,12 +122,12 @@ class DecisionEngine:
             'attack_detected': True,
             'attack_type': attack_type,
             'attack_type_label': ATTACK_TYPE_LABELS.get(attack_type, attack_type),
-            'confidence': 1.0,
+            'confidence': None,
+            'bridge_only': True,
             'source': 'attack_console',
             'reason': (
-                'Local Red Team scenario running on the injection channel. '
-                'Injected traffic does not always return on the telemetry path, '
-                'so the console signal is shown here.'
+                'Local Red Team console bridge (demo only — not a live sensor or protocol detection). '
+                'In SITL, GPS_INPUT requires GPS1_TYPE=14 and RF jamming is not visible on software telemetry.'
             ),
         }
 
@@ -206,6 +218,51 @@ class DecisionEngine:
 engine = DecisionEngine(reader, ai_engine, attack_manager)
 
 
+def _reset_detection_state():
+    ai_engine.rule_engine = RuleEngine()
+    ai_engine._ml_attack_candidate = None
+    ai_engine._ml_attack_streak = 0
+    ai_engine._protocol_candidate = None
+    ai_engine._protocol_streak = 0
+    with engine._lock:
+        engine.pending_decision = None
+        engine._last_resolved.clear()
+        engine.latest_prediction = ai_engine._empty_result()
+
+
+def configure_replay(speed=1.0, scenario='normal', csv_path=None, tlog_path=None):
+    """Switch the running app to zero-SITL ReplayReader mode."""
+    global reader
+    if reader is not None and getattr(reader, 'is_replay', False):
+        reader.stop()
+    reader = ReplayReader(
+        speed=speed,
+        initial_scenario=scenario,
+        csv_path=csv_path,
+        tlog_path=tlog_path,
+    )
+    engine.reader = reader
+    engine.countermeasures = None
+    _reset_detection_state()
+    return reader
+
+
+def _replay_active_attacks():
+    if not getattr(reader, 'is_replay', False):
+        return attack_manager.active_names()
+    sc = getattr(reader, 'scenario', 'normal')
+    return [sc] if sc != 'normal' else []
+
+
+def _replay_attack_status():
+    if not getattr(reader, 'is_replay', False):
+        return attack_manager.status_detail()
+    sc = getattr(reader, 'scenario', 'normal')
+    if sc == 'normal':
+        return {}
+    return {sc: {'state': 'RUNNING', 'error': None, 'connected': True, 'send_errors': 0}}
+
+
 # ---------------------------------------------------------------------
 @app.route('/')
 def dashboard():
@@ -220,8 +277,11 @@ def attack_console():
 @app.route('/api/status')
 def status():
     snap = engine.snapshot()
+    is_replay = bool(getattr(reader, 'is_replay', False))
     return jsonify({
         'connected': reader.connected,
+        'replay_mode': is_replay,
+        'replay_scenario': getattr(reader, 'scenario', None) if is_replay else None,
         'telemetry': snap['telemetry'],
         'prediction': snap['prediction'],
         'ai_ready': ai_engine.is_ready(),
@@ -229,8 +289,8 @@ def status():
         'protocol_layer_ready': ai_engine.protocol_model is not None,
         'protocol_layer_status': ai_engine.last_protocol_status,
         'layers': ai_engine.layer_status(),
-        'active_attacks': attack_manager.active_names(),
-        'attack_status': attack_manager.status_detail(),
+        'active_attacks': _replay_active_attacks(),
+        'attack_status': _replay_attack_status(),
         'countermeasure_log': snap['countermeasure_log'],
         'pending_decision': snap['pending_decision'],
     })
@@ -241,11 +301,14 @@ def stream():
     def event_stream():
         while True:
             snap = engine.snapshot()
+            is_replay = bool(getattr(reader, 'is_replay', False))
             payload = {
                 'connected': reader.connected,
+                'replay_mode': is_replay,
+                'replay_scenario': getattr(reader, 'scenario', None) if is_replay else None,
                 'telemetry': snap['telemetry'],
                 'prediction': snap['prediction'],
-                'active_attacks': attack_manager.active_names(),
+                'active_attacks': _replay_active_attacks(),
                 'countermeasure_log': snap['countermeasure_log'],
                 'countermeasure_count': snap['countermeasure_count'],
                 'pending_decision': snap['pending_decision'],
@@ -258,14 +321,44 @@ def stream():
 
 @app.route('/api/attack/<attack_name>/start', methods=['POST'])
 def start_attack(attack_name):
+    if getattr(reader, 'is_replay', False):
+        _reset_detection_state()
+        result, code = reader.set_scenario(attack_name)
+        return jsonify(result), code
     result, code = attack_manager.start(attack_name)
     return jsonify(result), code
 
 
 @app.route('/api/attack/<attack_name>/stop', methods=['POST'])
 def stop_attack(attack_name):
+    if getattr(reader, 'is_replay', False):
+        _reset_detection_state()
+        result, code = reader.set_scenario('normal')
+        return jsonify(result), code
     result, code = attack_manager.stop(attack_name)
     return jsonify(result), code
+
+
+@app.route('/api/replay/scenario/<scenario>', methods=['POST'])
+def set_replay_scenario(scenario):
+    """Switch the active recorded replay scenario without SITL."""
+    if not getattr(reader, 'is_replay', False):
+        return jsonify({'error': 'replay mode is not enabled (start with --replay)'}), 400
+    _reset_detection_state()
+    result, code = reader.set_scenario(scenario)
+    return jsonify(result), code
+
+
+@app.route('/api/operator/mode-intent', methods=['POST'])
+def operator_mode_intent():
+    """Register an authorised operator RTL/LAND/LOITER command."""
+    body = request.get_json(silent=True) or {}
+    mode = str(body.get('mode', '')).strip().upper()
+    if mode not in ('RTL', 'LAND', 'LOITER'):
+        return jsonify({'error': 'mode must be RTL, LAND or LOITER'}), 400
+    if hasattr(reader, 'record_operator_command'):
+        reader.record_operator_command(mode)
+    return jsonify({'status': 'recorded', 'mode': mode}), 200
 
 
 @app.route('/api/decision/<option_id>', methods=['POST'])
@@ -277,6 +370,26 @@ def resolve_decision(option_id):
 
 # ---------------------------------------------------------------------
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='MIRSAD UAV cyber-defence dashboard')
+    parser.add_argument('--replay', action='store_true',
+                        help='stream recorded telemetry and MAVLink captures without ArduPilot SITL')
+    parser.add_argument('--replay-speed', type=float, default=1.0,
+                        help='playback speed multiplier in replay mode (default 1.0)')
+    parser.add_argument('--replay-scenario', default='normal', choices=REPLAY_SCENARIOS,
+                        help='initial replay scenario (default normal)')
+    parser.add_argument('--replay-csv', default=None, help='optional telemetry CSV for replay baseline')
+    parser.add_argument('--replay-tlog', default=None, help='optional .tlog/.npy for replay normal traffic')
+    args = parser.parse_args()
+
+    if args.replay:
+        configure_replay(
+            speed=args.replay_speed,
+            scenario=args.replay_scenario,
+            csv_path=args.replay_csv,
+            tlog_path=args.replay_tlog,
+        )
+        print(f"[app] REPLAY MODE active (scenario={args.replay_scenario}, speed={args.replay_speed}x)")
+
     reader.start()
     engine.start()
     app.run(host=FLASK_HOST, port=FLASK_PORT, debug=FLASK_DEBUG, threaded=True)

@@ -1,5 +1,71 @@
 # Changelog
 
+## Judge-Readiness Pass, December 2026
+
+Technical credibility overhaul, cross-platform validation, replay demo mode,
+and investor/competition documentation.
+
+### Credibility & Security Fixes
+
+- **Removed Layer 1 geographic leakage (`derived_features.py`, `train_mirsad_ai.py`, `ai_engine.py`):**
+  Audited the training corpus and confirmed `latitude_deg > 40` alone achieved
+  91.8% precision and 99.2% recall (Zurich spoofing at lat 47.4 vs Japan normal
+  at lat 36.2, plus flipped `linear_acceleration_z` signs). Restricted Layer 1 to
+  5 location-free speed/norm features (`velocity`, `horizontal_speed`,
+  `velocity_up`, `linear_acceleration_norm`, `angular_velocity_norm`).
+- **Relabelled Layer 4 flood data:** Moved the real GUIDE/HCRL heartbeat, ping,
+  and request flood captures from `signal_jamming/` to `mavlink_flooding/`,
+  moved the synthetic demo file to `Mirsad_Data/demo_only/`, mapped protocol
+  class 2 to `mavlink_flooding` (`PROTOCOL_CLASS_NAMES`), and added flooding
+  countermeasures.
+- **Honest GCS lock + real MAVLink2 signing (`countermeasures.py`):** Renamed
+  `cmd_signing_enforce` (`MAV_OPTIONS=1`) to `cmd_lock_to_gcs` ("Accept commands
+  only from the GCS system ID") and added `cmd_enable_signing`, which sends
+  `SETUP_SIGNING` with a 32-byte key (`MIRSAD_SIGNING_KEY_HEX` or `secrets.token_bytes(32)`)
+  and enables local `setup_signing(..., sign_outgoing=True)`.
+- **Removed `.npy` pickle code-execution vector (`ingest_all.py`):** Changed
+  `np.load(path, allow_pickle=True)` to `allow_pickle=False`.
+- **Removed 46 MB `.pkl` binaries from git tracking:** Added `mirsad_ai_brain_full.pkl`
+  and `mirsad_protocol_brain.pkl` to `.gitignore` and untracked them with
+  `git rm --cached` (retrain locally via `python retrain_all.py`).
+
+### Detection, Replay & Evaluation
+
+- **Layer 3 GNSS consistency (`rule_engine.py`, `config.py`):** Location-independent
+  spoofing detection combining physically impossible position jumps against
+  groundspeed and 3-read EKF horizontal position variance streaks (> 0.8).
+- **Command-injection false-alarm suppression (`mavlink_reader.py`, `rule_engine.py`, `app.py`):**
+  Tracks `STATUSTEXT` failsafes, `COMMAND_LONG`/`SET_MODE` source system IDs,
+  MIRSAD's own countermeasure commands, and `POST /api/operator/mode-intent`, so
+  authorized operator RTL/LAND and battery/autopilot failsafes are suppressed
+  while untrusted `sysid` (e.g. `CommandInjectionAttack` `source_system=99`)
+  triggers at 0.90 confidence.
+- **Zero-SITL Replay Mode (`replay_reader.py`, `app.py`, `templates/`):**
+  `python app.py --replay` streams real recorded flight telemetry and GUIDE/HCRL
+  MAVLink captures through all 4 detection layers and simulated countermeasures
+  without ArduPilot SITL. Honest `CONSOLE BRIDGE (DEMO)` labelling added when
+  running live SITL console scenarios without telemetry feedback.
+- **Honest Evaluation Suite (`evaluate_models.py`, `reports/model_evaluation.md` & `.json`):**
+  Verified 5-fold block CV (94.9% Layer 1), unseen HackRF flight (20.2% ML-only),
+  4 unseen PX4 `.ulg` flights (0.0% normal FAR, 62.2–62.8% spoof row recall, 100%
+  flight detection), and Layer 4 raw (32.6% normal FAR) vs production-gated
+  leave-one-file-out (0.0% normal FAR, 100.0% precision, 66.1% recall).
+- **ULog Converter Compatibility (`ulog_to_training_csv.py`):** Added fallbacks
+  for `sensor_combined`, `sensor_baro`, and optional diagnostics.
+- **Tests:** Expanded `tests/test_detection.py` from 16 to 34 passing tests.
+
+### Business Package (`business/`)
+
+- Added `business/one_pager.md`, `business/pitch_deck_12_slides.md`,
+  `business/MIRSAD_Pitch_Deck_12_Slides.pptx` (with generated metrics chart),
+  and `business/judge_qa_drill.md`.
+
+### Still Unverified (Hardware / Live SITL)
+
+- Live ArduPilot SITL / Pixhawk hardware execution of `SETUP_SIGNING`,
+  `GPS_TYPE=0`, and `MAV_OPTIONS=1` on real autopilot firmware remains to be
+  observed in a bench HIL/SITL session.
+
 ## Cleanup pass, December 2026
 
 Everything below was found by reading the code and running it, not by guessing:
