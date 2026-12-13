@@ -70,6 +70,19 @@ RULE_PARAM_FS_THR_ENABLE_SAFE = 1.0
 # one of these while airborne is a strong sign of an unauthorised command.
 RULE_CMD_INJECTION_SAFE_MODES = ('GUIDED', 'AUTO', 'LOITER', 'STABILIZE', 'ALT_HOLD', 'POSHOLD')
 RULE_CMD_INJECTION_MIN_ALT = 3.0          # metres of relative altitude; must be airborne
+TRUSTED_GCS_SYSIDS = (255,)               # GCS system IDs allowed to command RTL/LAND
+RULE_CMD_OPERATOR_WINDOW_SECONDS = 10.0   # window after an operator/MIRSAD RTL/LAND command
+RULE_CMD_FAILSAFE_WINDOW_SECONDS = 10.0   # window after an autopilot failsafe event
+RULE_FAILSAFE_BATTERY_PCT = 15.0          # low-battery threshold treated as valid failsafe
+
+# GNSS consistency (GPS spoofing without the ML model). A position fix that
+# moves further than the vehicle could have flown, or an EKF that stops
+# trusting its position, is location-independent evidence of spoofing.
+RULE_GPS_MAX_JUMP_SPEED = 60.0            # m/s implied by two fixes; ~3x a fast multirotor
+RULE_GPS_MIN_JUMP_METRES = 30.0           # ignore GNSS noise below this
+RULE_GPS_SPEED_MARGIN = 15.0              # implied speed must exceed groundspeed by this much too
+RULE_GPS_EKF_VARIANCE_THRESHOLD = 0.8     # ArduPilot's FS_EKF_THRESH default
+RULE_GPS_EKF_CONSECUTIVE_HITS = 3
 
 # ---------------------------------------------------------------------
 # Protocol layer (Layer 4) gating

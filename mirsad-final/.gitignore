@@ -10,3 +10,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+Mirsad_Data/uav_attack_data_external/
+mirsad_ai_brain_full.pkl
+mirsad_protocol_brain.pkl

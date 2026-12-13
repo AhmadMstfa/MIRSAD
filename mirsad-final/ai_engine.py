@@ -1,7 +1,9 @@
 """Model loading and the merge of the four detection layers.
 
   Layer 1  RandomForest on IMU/GPS telemetry. Knows the attack types it was
-           trained on (currently GPS spoofing and jamming).
+           trained on (currently GPS spoofing and jamming). Trained only on
+           features that don't depend on where or how a log was recorded;
+           see derived_features.py.
   Layer 2  IsolationForest on the same features, trained on normal flight
            only. Flags readings that look unusual without naming them.
   Layer 3  Rule engine (rule_engine.py). Threshold and signature checks on
@@ -47,6 +49,7 @@ except ImportError:
     PROTOCOL_MAX_UNKNOWN_RATIO = 0.35
 
 from rule_engine import RuleEngine
+from derived_features import add_derived_features
 from protocol_features import (
     extract_window_features, unknown_id_ratio, FEATURE_NAMES, WINDOW_SIZE,
 )
@@ -60,6 +63,14 @@ ATTACK_TYPE_NAMES = {
     4: "mavlink_flooding",
     5: "parameter_tampering",
 }
+
+# Layer 4 reads its own class numbers through this map. Older protocol models
+# (including the pickle that shipped before December 2026) were trained with
+# the GUIDE/HCRL heartbeat, ping and request flood captures filed under
+# "signal_jamming", so their class 2 is really a MAVLink flood. Message-ID
+# sequences can't see RF jamming at all (that is Layer 1 and the RSSI rule),
+# so class 2 coming out of the protocol model is always reported as flooding.
+PROTOCOL_CLASS_NAMES = {**ATTACK_TYPE_NAMES, 2: "mavlink_flooding"}
 
 ATTACK_TYPE_LABELS = {
     "gps_spoofing": "GPS SPOOFING",
@@ -203,7 +214,7 @@ class AIEngine:
             print(f"[ai_engine] layer 4 evaluation failed: {e}")
             return done('error')
 
-        attack_type = ATTACK_TYPE_NAMES.get(pred)
+        attack_type = PROTOCOL_CLASS_NAMES.get(pred)
         if attack_type is None:
             return done('normal')
 
@@ -242,6 +253,7 @@ class AIEngine:
             return result
 
         try:
+            telemetry = add_derived_features(telemetry)
             row = [telemetry.get(f, 0.0) for f in self.features]
             x = np.array([row], dtype=np.float32)
             pred = self.model.predict(x)[0]

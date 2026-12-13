@@ -1,0 +1,198 @@
+{
+  "date": "2026-12-13",
+  "layer1": {
+    "old_setup": {
+      "num_features": 21,
+      "accuracy": 0.9971,
+      "normal_far": 0.0,
+      "per_class": {
+        "normal": {
+          "support": 742,
+          "recall": 1.0,
+          "precision": 0.988
+        },
+        "gps_spoofing": {
+          "support": 2315,
+          "recall": 0.9974,
+          "precision": 1.0
+        },
+        "signal_jamming": {
+          "support": 47,
+          "recall": 0.9362,
+          "precision": 1.0
+        }
+      },
+      "top_features": [
+        [
+          "altitude",
+          0.2121
+        ],
+        [
+          "pressure_altitude",
+          0.1758
+        ],
+        [
+          "longitude_deg",
+          0.1074
+        ],
+        [
+          "latitude_deg",
+          0.0929
+        ],
+        [
+          "velocity",
+          0.0844
+        ]
+      ]
+    },
+    "latitude_only": {
+      "rf_accuracy": 0.8486,
+      "rf_normal_far": 0.1159,
+      "rule_gt40_precision": 0.9182,
+      "rule_gt40_recall": 0.9919,
+      "rule_gt40_normal_far": 0.2756
+    },
+    "location_free_block_cv": {
+      "features": [
+        "velocity",
+        "horizontal_speed",
+        "velocity_up",
+        "linear_acceleration_norm",
+        "angular_velocity_norm"
+      ],
+      "accuracy": 0.9488,
+      "normal_far": 0.147,
+      "per_class": {
+        "normal": {
+          "support": 3708,
+          "recall": 0.853,
+          "precision": 0.9366
+        },
+        "gps_spoofing": {
+          "support": 11572,
+          "recall": 0.9877,
+          "precision": 0.9603
+        },
+        "signal_jamming": {
+          "support": 238,
+          "recall": 0.5462,
+          "precision": 0.5439
+        }
+      }
+    },
+    "cross_dataset_hackrf": {
+      "spoof_rows": 94,
+      "spoof_detection_rate": 0.2021,
+      "normal_rows": 586,
+      "normal_far": 0.0307
+    }
+  },
+  "layer3_gnss": {
+    "ace_benign": {
+      "rows": 1230,
+      "flagged_rows": 0,
+      "any_false_alarm": false,
+      "far": 0.0
+    },
+    "ace_hackrf": {
+      "attack_rows": 94,
+      "attack_detected_rows": 0,
+      "any_attack_hit": false,
+      "detection_rate": 0.0,
+      "benign_rows": 586,
+      "benign_flagged_rows": 0,
+      "benign_far": 0.0
+    },
+    "otu_unseen_ulogs": {
+      "PX4-PLANE-SITL/GPS_Spoofing/log_7_2020-8-2-20-07-58.ulg": {
+        "attack_rows": 217,
+        "attack_detected_rows": 135,
+        "any_attack_hit": true,
+        "detection_rate": 0.6221,
+        "benign_rows": 3049,
+        "benign_flagged_rows": 1,
+        "benign_far": 0.0003
+      },
+      "PX4-TAIL-SITL/Normal/log_8_2020-8-2-14-56-47.ulg": {
+        "rows": 2254,
+        "flagged_rows": 0,
+        "any_false_alarm": false,
+        "far": 0.0
+      },
+      "PX4-VTOL-SITL/GPS_Spoofing/log_13_2020-8-2-15-42-58.ulg": {
+        "attack_rows": 218,
+        "attack_detected_rows": 137,
+        "any_attack_hit": true,
+        "detection_rate": 0.6284,
+        "benign_rows": 2365,
+        "benign_flagged_rows": 1,
+        "benign_far": 0.0004
+      },
+      "PX4-VTOL-SITL/Normal/log_15_2020-8-2-15-29-20.ulg": {
+        "rows": 2155,
+        "flagged_rows": 0,
+        "any_false_alarm": false,
+        "far": 0.0
+      }
+    }
+  },
+  "layer4": {
+    "dataset": {
+      "normal": {
+        "files": 3,
+        "windows": 11717
+      },
+      "command_injection": {
+        "files": 2,
+        "windows": 1402
+      },
+      "mavlink_flooding": {
+        "files": 9,
+        "windows": 34054
+      }
+    },
+    "random_split_accuracy": 0.9002,
+    "leave_one_file_out": {
+      "accuracy": 0.7806,
+      "normal_far": 0.3259,
+      "per_class": {
+        "normal": {
+          "support": 11717,
+          "recall": 0.6741,
+          "precision": 0.5793
+        },
+        "command_injection": {
+          "support": 1402,
+          "recall": 0.8495,
+          "precision": 0.3678
+        },
+        "mavlink_flooding": {
+          "support": 34054,
+          "recall": 0.8144,
+          "precision": 0.9153
+        }
+      }
+    },
+    "gated_leave_one_file_out": {
+      "accuracy": 0.7256,
+      "normal_far": 0.0,
+      "per_class": {
+        "normal": {
+          "support": 11717,
+          "recall": 1.0,
+          "precision": 0.4751
+        },
+        "command_injection": {
+          "support": 1402,
+          "recall": 0.0,
+          "precision": NaN
+        },
+        "mavlink_flooding": {
+          "support": 34054,
+          "recall": 0.6611,
+          "precision": 1.0
+        }
+      }
+    }
+  }
+}

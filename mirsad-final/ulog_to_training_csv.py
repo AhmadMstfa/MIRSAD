@@ -25,6 +25,10 @@ FEATURE_ORDER = [
 ]
 
 
+def _has_topic(ulog, name):
+    return any(d.name == name for d in ulog.data_list)
+
+
 def topic_df(ulog, name, cols, rename=None):
     d = ulog.get_dataset(name).data
     out = pd.DataFrame({c: d[c] for c in cols})
@@ -34,7 +38,68 @@ def topic_df(ulog, name, cols, rename=None):
     return out.sort_values('t')
 
 
-def convert(ulog_path, attack_start=None, attack_end=None, rate_hz=5.0):
+def _load_imu_df(ulog):
+    """Load linear acceleration from vehicle_imu, falling back to sensor_combined."""
+    if _has_topic(ulog, 'vehicle_imu'):
+        imu = topic_df(
+            ulog, 'vehicle_imu',
+            ['timestamp', 'delta_velocity[0]', 'delta_velocity[1]', 'delta_velocity[2]', 'delta_velocity_dt'],
+        )
+        dt_s = np.where(imu['delta_velocity_dt'] > 0, imu['delta_velocity_dt'] / 1e6, np.nan)
+        imu['linear_acceleration_x'] = imu['delta_velocity[0]'] / dt_s
+        imu['linear_acceleration_y'] = imu['delta_velocity[1]'] / dt_s
+        imu['linear_acceleration_z'] = imu['delta_velocity[2]'] / dt_s
+        return imu.dropna(subset=['linear_acceleration_x', 'linear_acceleration_y', 'linear_acceleration_z'])
+    if _has_topic(ulog, 'sensor_combined'):
+        return topic_df(
+            ulog, 'sensor_combined',
+            ['timestamp', 'accelerometer_m_s2[0]', 'accelerometer_m_s2[1]', 'accelerometer_m_s2[2]'],
+            {
+                'accelerometer_m_s2[0]': 'linear_acceleration_x',
+                'accelerometer_m_s2[1]': 'linear_acceleration_y',
+                'accelerometer_m_s2[2]': 'linear_acceleration_z',
+            },
+        )
+    raise KeyError("ULog has neither 'vehicle_imu' nor 'sensor_combined'")
+
+
+def _load_baro_df(ulog, gpos_df):
+    """Load barometric altitude from vehicle_air_data, sensor_baro, or global position."""
+    if _has_topic(ulog, 'vehicle_air_data'):
+        return topic_df(ulog, 'vehicle_air_data', ['timestamp', 'baro_alt_meter'],
+                        {'baro_alt_meter': 'pressure_altitude'})
+    if _has_topic(ulog, 'sensor_baro'):
+        return topic_df(ulog, 'sensor_baro', ['timestamp', 'altitude'],
+                        {'altitude': 'pressure_altitude'})
+    return gpos_df[['t', 'altitude']].rename(columns={'altitude': 'pressure_altitude'}).copy()
+
+
+def _load_mag_df(ulog, gpos_df):
+    """Load magnetometer fields from vehicle_magnetometer, sensor_combined, or zero fallback."""
+    if _has_topic(ulog, 'vehicle_magnetometer'):
+        return topic_df(
+            ulog, 'vehicle_magnetometer',
+            ['timestamp', 'magnetometer_ga[0]', 'magnetometer_ga[1]', 'magnetometer_ga[2]'],
+            {'magnetometer_ga[0]': 'magnetic_field_x', 'magnetometer_ga[1]': 'magnetic_field_y',
+             'magnetometer_ga[2]': 'magnetic_field_z'},
+        )
+    if _has_topic(ulog, 'sensor_combined'):
+        sc = ulog.get_dataset('sensor_combined').data
+        if 'magnetometer_ga[0]' in sc:
+            return topic_df(
+                ulog, 'sensor_combined',
+                ['timestamp', 'magnetometer_ga[0]', 'magnetometer_ga[1]', 'magnetometer_ga[2]'],
+                {'magnetometer_ga[0]': 'magnetic_field_x', 'magnetometer_ga[1]': 'magnetic_field_y',
+                 'magnetometer_ga[2]': 'magnetic_field_z'},
+            )
+    fallback = gpos_df[['t']].copy()
+    fallback['magnetic_field_x'] = 0.0
+    fallback['magnetic_field_y'] = 0.0
+    fallback['magnetic_field_z'] = 0.0
+    return fallback
+
+
+def convert(ulog_path, attack_start=None, attack_end=None, rate_hz=5.0, include_diagnostics=False):
     u = ULog(ulog_path)
 
     gpos = topic_df(u, 'vehicle_global_position', ['timestamp', 'lat', 'lon', 'alt'],
@@ -43,22 +108,17 @@ def convert(ulog_path, attack_start=None, attack_end=None, rate_hz=5.0):
     att = topic_df(u, 'vehicle_attitude', ['timestamp', 'q[0]', 'q[1]', 'q[2]', 'q[3]'],
                     {'q[0]': 'orientation_w', 'q[1]': 'orientation_x',
                      'q[2]': 'orientation_y', 'q[3]': 'orientation_z'})
-    angvel = topic_df(u, 'vehicle_angular_velocity', ['timestamp', 'xyz[0]', 'xyz[1]', 'xyz[2]'],
-                       {'xyz[0]': 'angular_velocity_x', 'xyz[1]': 'angular_velocity_y',
-                        'xyz[2]': 'angular_velocity_z'})
-    imu = topic_df(u, 'vehicle_imu',
-                    ['timestamp', 'delta_velocity[0]', 'delta_velocity[1]', 'delta_velocity[2]', 'delta_velocity_dt'])
-    mag = topic_df(u, 'vehicle_magnetometer',
-                    ['timestamp', 'magnetometer_ga[0]', 'magnetometer_ga[1]', 'magnetometer_ga[2]'],
-                    {'magnetometer_ga[0]': 'magnetic_field_x', 'magnetometer_ga[1]': 'magnetic_field_y',
-                     'magnetometer_ga[2]': 'magnetic_field_z'})
-    baro = topic_df(u, 'vehicle_air_data', ['timestamp', 'baro_alt_meter'],
-                     {'baro_alt_meter': 'pressure_altitude'})
-
-    # true linear acceleration = delta_velocity / delta_velocity_dt (dt in microseconds)
-    imu['linear_acceleration_x'] = imu['delta_velocity[0]'] / (imu['delta_velocity_dt'] / 1e6)
-    imu['linear_acceleration_y'] = imu['delta_velocity[1]'] / (imu['delta_velocity_dt'] / 1e6)
-    imu['linear_acceleration_z'] = imu['delta_velocity[2]'] / (imu['delta_velocity_dt'] / 1e6)
+    if _has_topic(ulog=u, name='vehicle_angular_velocity'):
+        angvel = topic_df(u, 'vehicle_angular_velocity', ['timestamp', 'xyz[0]', 'xyz[1]', 'xyz[2]'],
+                           {'xyz[0]': 'angular_velocity_x', 'xyz[1]': 'angular_velocity_y',
+                            'xyz[2]': 'angular_velocity_z'})
+    else:
+        angvel = topic_df(u, 'sensor_combined', ['timestamp', 'gyro_rad[0]', 'gyro_rad[1]', 'gyro_rad[2]'],
+                           {'gyro_rad[0]': 'angular_velocity_x', 'gyro_rad[1]': 'angular_velocity_y',
+                            'gyro_rad[2]': 'angular_velocity_z'})
+    imu = _load_imu_df(u)
+    mag = _load_mag_df(u, gpos)
+    baro = _load_baro_df(u, gpos)
 
     # uniform time grid at rate_hz, spanning the shared timestamp range
     t0 = max(df['t'].min() for df in [gpos, lpos, att, angvel, imu, mag, baro])
@@ -95,7 +155,34 @@ def convert(ulog_path, attack_start=None, attack_end=None, rate_hz=5.0):
         end = attack_end if attack_end is not None else t_rel.iloc[-1]
         out['attack_enabled'] = ((t_rel >= attack_start) & (t_rel <= end)).astype(int)
 
-    return out[['time_usec'] + FEATURE_ORDER + ['attack_enabled']]
+    cols = ['time_usec'] + FEATURE_ORDER + ['attack_enabled']
+    if include_diagnostics:
+        out['groundspeed'] = np.sqrt(out['vx']**2 + out['vy']**2)
+        est_merged = False
+        if _has_topic(u, 'estimator_status'):
+            est_data = u.get_dataset('estimator_status').data
+            est_col = next((c for c in ('pos_test_ratio', 'pos_horiz_accuracy') if c in est_data), None)
+            if est_col is not None:
+                est_df = topic_df(u, 'estimator_status', ['timestamp', est_col], {est_col: 'ekf_pos_horiz_variance'})
+                out = merge_nearest(out, est_df, ['ekf_pos_horiz_variance'])
+                est_merged = True
+        if not est_merged:
+            out['ekf_pos_horiz_variance'] = 0.0
+        if _has_topic(u, 'vehicle_gps_position'):
+            gps_raw = topic_df(u, 'vehicle_gps_position', ['timestamp', 'lat', 'lon'],
+                               {'lat': 'gps_lat_e7', 'lon': 'gps_lon_e7'})
+            gps_raw['gps_lat'] = gps_raw['gps_lat_e7'] / 1e7
+            gps_raw['gps_lon'] = gps_raw['gps_lon_e7'] / 1e7
+            out = merge_nearest(out, gps_raw, ['gps_lat', 'gps_lon'])
+            cols += ['gps_lat', 'gps_lon']
+        if _has_topic(u, 'vehicle_global_position_groundtruth'):
+            gt = topic_df(u, 'vehicle_global_position_groundtruth', ['timestamp', 'lat', 'lon'],
+                          {'lat': 'gt_lat', 'lon': 'gt_lon'})
+            out = merge_nearest(out, gt, ['gt_lat', 'gt_lon'])
+            cols += ['gt_lat', 'gt_lon']
+        cols = cols + ['groundspeed', 'ekf_pos_horiz_variance']
+
+    return out[cols]
 
 
 def main():

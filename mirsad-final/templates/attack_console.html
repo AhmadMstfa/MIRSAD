@@ -143,9 +143,9 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
     <article class="card" data-attack="gps_spoofing">
       <div class="ch"><span class="idx">01</span><h3>GPS Spoofing</h3>
         <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
-      <p class="desc">Replaces the vehicle's position with recorded GPS_INPUT coordinates.</p>
-      <div class="vector"><b>GPS_INPUT</b> / 10 Hz / unsigned</div>
-      <div class="lays"><span>L1 TELEMETRY</span></div>
+      <p class="desc">Replaces the vehicle's position with recorded GPS_INPUT coordinates. In ArduPilot SITL, GPS_INPUT injection requires GPS1_TYPE=14.</p>
+      <div class="vector"><b>GPS_INPUT</b> / 10 Hz / unsigned / SITL: GPS1_TYPE=14</div>
+      <div class="lays"><span>L1 TELEMETRY</span><span>L3 GNSS RULE</span></div>
       <div class="state mono"></div>
       <div class="act"><button type="button">Start attack</button></div>
     </article>
@@ -153,7 +153,7 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
     <article class="card" data-attack="signal_jamming">
       <div class="ch"><span class="idx">02</span><h3>Signal Jamming</h3>
         <span class="pill mono"><span class="d"></span><span class="st">READY</span></span></div>
-      <p class="desc">Degraded RADIO_STATUS values with a heartbeat flood on the same link.</p>
+      <p class="desc">Degraded RADIO_STATUS values with a heartbeat flood on the same link. RF jamming is not visible on software SITL telemetry; if packets do not return, the dashboard labels the console bridge honestly as demo-only.</p>
       <div class="vector"><b>RADIO_STATUS</b> + <b>HEARTBEAT</b> x20 / 5 Hz</div>
       <div class="lays"><span>L1 TELEMETRY</span><span>L3 RULES</span><span>L4 PROTOCOL</span></div>
       <div class="state mono"></div>
@@ -180,15 +180,15 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
       <div class="act"><button type="button">Start attack</button></div>
     </article>
 
-    <article class="card wide">
+    <article class="card wide" data-attack="mavlink_flooding" data-replay-only="1">
       <div class="ch"><span class="idx">05</span><h3>MAVLink Flooding</h3></div>
-      <p class="desc">Synthetic message-ID sequence used to train and test Layer 4. Training data only, not a live scenario.</p>
+      <p class="desc">Real heartbeat, ping and request floods captured in a hardware-in-the-loop setup (public GUIDE/HCRL dataset) train Layer 4. The heartbeat flood inside scenario 02 is what it catches live (or replayable directly in --replay mode).</p>
       <div class="wmeta">
-        <span class="vector"><b>DATASET</b> / no injection</span>
+        <span class="vector"><b>DATASET</b> / HITL captures / replayable</span>
         <span class="lays"><span>L4 PROTOCOL</span></span>
         <span class="pill mono"><span class="d"></span><span class="st">DATASET</span></span>
       </div>
-      <button type="button" disabled>Not injectable</button>
+      <button type="button" id="floodBtn" disabled>Not injectable</button>
     </article>
   </div>
 
@@ -256,13 +256,22 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
       if (p.state) p.state.textContent = '';
     }
 
+    if (card.dataset.replayOnly && !window.__mirsadReplayMode) {
+      p.pillText.textContent = 'DATASET';
+      p.btn.disabled = true;
+      p.btn.textContent = 'Not injectable';
+      return;
+    }
+    if (card.dataset.replayOnly && window.__mirsadReplayMode) {
+      p.btn.disabled = false;
+    }
     if (!p.btn.disabled) p.btn.textContent = running ? 'Stop attack' : 'Start attack';
   }
 
   cards.forEach((card) => {
     const p = parts(card);
-    if (p.btn.disabled) return;
     p.btn.addEventListener('click', async () => {
+      if (p.btn.disabled) return;
       const running = card.classList.contains('is-running');
       p.btn.disabled = true;
       try {
@@ -285,6 +294,7 @@ main{max-width:1180px;margin:0 auto;padding:26px 22px 40px;}
     try {
       const res = await fetch('/api/status');
       const data = await res.json();
+      window.__mirsadReplayMode = !!data.replay_mode;
       const status = data.attack_status || {};
       const active = data.active_attacks || [];
       let failed = 0;

@@ -5,7 +5,8 @@ works out what it is and where it belongs.
 
     Mirsad_Data/incoming_datasets/
         gps_spoofing/           <- any file here = GPS spoofing
-        signal_jamming/          <- any file here = signal jamming
+        signal_jamming/          <- any file here = signal jamming (RF; telemetry logs)
+        mavlink_flooding/        <- any file here = MAVLink flood / DoS (message IDs)
         command_injection/       <- any file here = command injection
         parameter_tampering/     <- any file here = parameter tampering
 
@@ -250,7 +251,9 @@ def handle_csv(path, scenario, dry_run, manifest):
 
 def handle_npy(path, scenario, dry_run, manifest):
     try:
-        arr = np.load(path, allow_pickle=True)
+        # allow_pickle=False: a pickled .npy can run code when it is loaded, and
+        # anyone can drop a file in these folders.
+        arr = np.load(path, allow_pickle=False)
     except Exception as e:
         manifest.append((path, "NPY", "ERROR", str(e)))
         return
