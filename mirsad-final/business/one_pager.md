@@ -61,9 +61,16 @@ All metrics below come from `python evaluate_models.py` (no random-split leakage
 
 ---
 
-## 7. Team & Competition Readiness `[TEAM TO FILL]`
+## 7. Team, Track Record & Damanhour Scientific Forum Alignment
 
-- **Competition & Judging Rubric:** `[TEAM TO FILL: insert exact competition name, track, and point breakdown]`
-- **Team Story & Domain Credibility:** `[TEAM TO FILL: member names, engineering/robotics/cyber roles, relevant UAV or defense projects]`
-- **Customer Discovery Evidence (3–5 Interviews):** `[TEAM TO FILL: quotes/notes from 3–5 drone operators, integrators, or defense contacts]`
-- **Backup Demo Recording:** Record a 90-second screen capture of `python app.py --replay` cycling through Nominal → GPS Spoofing → Decision Window → MAVLink Flooding → MAVLink2 Signing.
+- **Core Team:**
+  - **Ahmed Moustafa** — Team Leader | AI Engineer & Cybersecurity Specialist
+  - **Mahmoud Hesham** — Software Engineer & ML Engineer
+  - **Ali Mohamed** — AI Engineer & Cybersecurity Specialist
+- **Proven Track Record:** Finalists in both the **Damietta Hackathon** and the **Kafr El-Sheikh Hackathon** (independent student engineering team).
+- **Community & Societal Impact (Damanhour Scientific Forum — *Community-Service Project*):**
+  - **Public Safety:** Prevents hijacked or GPS-spoofed autonomous drones from losing control and crashing into populated neighborhoods, roads, or critical public facilities via bounded 15-second safe mitigations (`LOITER` hold / inertial `RTL`).
+  - **Agricultural & Infrastructure Resilience (Beheira & Nile Delta):** Protects MoD-permitted precision-agriculture, irrigation-canal, power-line, and emergency-response UAV fleets operating in regional GNSS-interference zones (14,512 Cairo spoofing incidents) at zero hardware cost.
+  - **Sovereign Compliance:** Pure-software Egyptian defense & safety shield aligned with Law 216/2017 and Decree 931/2018.
+- **Next Validation Milestone:** Live bench Hardware-in-the-Loop (Pixhawk + companion SBC) testing and structured interviews with MoD-licensed Egyptian agricultural/survey UAV operators.
+- **Backup Demo:** 90-second recording via `python app.py --replay` (Nominal → GPS Spoofing → Decision Window → MAVLink Flooding → MAVLink2 Signing).

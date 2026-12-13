@@ -69,8 +69,13 @@
   - **Q2 2027:** 90-day permitted-range pilot with 1 Egyptian OEM / licensed operator.
   - **Q3–Q4 2027:** EDEX / GCC fleet expansion & Arabic-region RF/GNSS threat pack.
 
-## Slide 12 — Team & The Ask `[TEAM TO FILL]`
-- **Team Credentials:** `[TEAM TO FILL: engineering, cybersecurity, and aerospace backgrounds + advisor]`
-- **Customer Discovery:** `[TEAM TO FILL: quotes from 3–5 drone operators / defense integration contacts]`
-- **Competition Alignment:** `[TEAM TO FILL: competition name & judging rubric tie-in]`
-- **The Ask:** **90-day bench & permitted-range HIL pilot partner** + **`[TEAM TO FILL: target grant/pre-seed amount]`** for companion-computer HIL validation & MoD-compliant certification.
+## Slide 12 — Team, Community Impact & The Ask (Damanhour Scientific Forum)
+- **Team & Track Record:**
+  - **Ahmed Moustafa** (Team Leader — AI Engineer & Cybersecurity Specialist)
+  - **Mahmoud Hesham** (Software Engineer & ML Engineer)
+  - **Ali Mohamed** (AI Engineer & Cybersecurity Specialist)
+  - Finalists at **Damietta Hackathon** & **Kafr El-Sheikh Hackathon**.
+- **Community-Service Impact (Damanhour Scientific Forum):**
+  - Prevents hijacked or spoofed UAVs from crashing in populated areas.
+  - Protects MoD-permitted precision-agriculture (Beheira / Nile Delta), water-canal, power-grid, and emergency-response drones from GPS spoofing and link takeover without added hardware cost.
+- **The Ask:** **90-day bench HIL & permitted-range pilot partner** + **~EGP 150k (\$3k) bench HIL seed grant** (Pixhawk + companion SBC & licensed operator validation).
