@@ -47,14 +47,19 @@ Every answer below is tuned to **~55–65 words** (~25 seconds spoken at a calm 
 - **Proof / Citation:** `config.py` (`DECISION_TIMEOUT_SECONDS=15`, `CONSECUTIVE_HITS=3`), `rule_engine.py` operator/failsafe checks, `countermeasures.py`.
 
 ### 7. Who on the team has drone or defense experience?
-**25-Second Answer (Template — customize before pitch):**
-> "`[TEAM TO FILL: Lead with strongest technical/domain credential—e.g., X years in embedded/PX4/ArduPilot or cybersecurity CTF/research, advisor/mentor from aerospace or defense, and key engineering builds completed.]` We also stress-tested our stack against real outdoor HackRF spoofing flights, HITL MAVLink captures, and 6 unseen PX4 airframe logs so our engineering speaks directly to operational reality."
-
-- **Action required:** Fill the bracketed team credentials before competition day!
+**25-Second Answer:**
+> "We're a three-engineer independent team combining AI, software engineering, and cybersecurity: Ahmed Moustafa leads AI and cybersecurity, Ali Mohamed drives AI and cybersecurity defense, and Mahmoud Hesham leads ML and software architecture. We reached the finals in both the Damietta and Kafr El-Sheikh Hackathons, and stress-tested MIRSAD against real outdoor HackRF spoofing flights, HITL MAVLink captures, and 4 unseen PX4 flights."
 
 ### 8. What's the ask?
-**25-Second Answer (Template — select competition/investor track):**
-> "We're looking for two things: a **90-day bench and permitted-range pilot** with one defense or industrial UAV integrator—such as an AOI partner or licensed inspection fleet—to validate on live airframes, and **`[TEAM TO FILL: e.g., $XXk grant/pre-seed or competition prize]`** to fund companion-computer hardware-in-the-loop testing, Arabic/MENA RF dataset collection, and MoD-compliant certification."
+**25-Second Answer:**
+> "We're looking for two things: a **90-day bench and permitted-range pilot** with one Egyptian UAV integrator—such as an AOI partner or MoD-licensed agricultural or inspection fleet—and a **~150,000 EGP ($3,000) hardware testbed grant** to acquire a Pixhawk and companion computer for live hardware-in-the-loop validation of `SETUP_SIGNING` and inertial failover before field deployment."
+
+### 9. Damanhour Scientific Forum Core Question: How does MIRSAD serve the community?
+**25-Second Answer (English):**
+> "Drones increasingly support agriculture, canal and power-grid inspection, and emergency response across Beheira and the Nile Delta—yet Cairo alone saw 14,512 GPS spoofing incidents and MAVLink has a 9.8-CVSS hijack flaw. A spoofed or hijacked drone is a physical hazard over populated areas. MIRSAD protects civilian safety, food and infrastructure operations, and licensed Egyptian fleets through software alone."
+
+**إجابة 25 ثانية (بالعربي — للملتقى العلمي بدمنهور):**
+> «النهاردة الدرونز المرخصة بتدخل في الزراعة الذكية، مراقبة الترع والشبكات الكهربائية، والاستجابة للطوارئ في البحيرة والدلتا—لكن القاهرة وحدها سجلت 14,512 حادثة تزييف GPS، وبروتوكول MAVLink فيه ثغرة خطيرة (CVSS 9.8). لو درون اتخطف أو اتزيف موقعه فوق منطقة سكنية بيتحول لخطر مباشر على حياة الناس. مرصاد بيحمي أرواح المدنيين ومشاريع البنية التحتية والزراعة ببرمجيات مصرية بدون أي تكلفة هاردوير إضافية.»
 
 ---
 

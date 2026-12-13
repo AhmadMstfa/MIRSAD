@@ -351,23 +351,25 @@ def build_deck(m):
         "EDEX Cairo showcase & multi-drone swarm GCS telemetry view.",
     ], NOMINAL, 14)
 
-    # Slide 12: Team & The Ask
-    s12 = new_slide(prs, 12, "Team & Ask", "Team, Discovery & Pilot Ask",
-                    "Remind presenters to replace all [TEAM TO FILL] items with real names, interviews, and competition criteria before presenting.")
-    add_card(s12, 0.65, 1.65, 5.85, 2.55, "TEAM & DOMAIN EXPERIENCE  [TEAM TO FILL]", [
-        "[TEAM TO FILL: Founder/engineer names, embedded UAV/PX4/ArduPilot or cybersecurity credentials]",
-        "[TEAM TO FILL: Defense/aerospace advisor or mentor background]",
-        "[TEAM TO FILL: Competition name & exact judging rubric alignment]",
-    ], WATCH, 13.5)
-    add_card(s12, 6.8, 1.65, 5.85, 2.55, "OPERATOR DISCOVERY  [TEAM TO FILL]", [
-        "[TEAM TO FILL: Quotes & pain points from 3–5 UAV operators, OEMs, or defense contacts]",
-        "Evidence to capture: current MAVLink signing status, GPS interference incidents, and GCS workflow constraints.",
-    ], WATCH, 13.5)
-    add_card(s12, 0.65, 4.45, 12.0, 2.35, "THE ASK", [
-        "1. Pilot Partner: 90-day bench HIL & permitted-range flight pilot with 1 defense OEM (AOI/EDEX partner) or MoD-licensed inspection fleet.",
-        "2. Data Access: Permitted regional GNSS interference / flight telemetry logs for continuous calibration.",
-        "3. Funding: [TEAM TO FILL: target prize / grant / pre-seed amount] for companion-computer HIL hardware and MoD-compliant certification.",
-    ], NOMINAL, 14.5)
+    # Slide 12: Team, Community Impact & The Ask
+    s12 = new_slide(prs, 12, "Team & Community Impact", "Damanhour Scientific Forum: Team, Impact & Pilot Ask",
+                    "Highlight the independent student engineering team, Damietta & Kafr El-Sheikh finalist track record, and how MIRSAD serves the community under Law 216/2017.")
+    add_card(s12, 0.65, 1.65, 5.85, 2.55, "TEAM & HACKATHON TRACK RECORD", [
+        "Ahmed Moustafa — Team Leader | AI Engineer & Cybersecurity Specialist",
+        "Mahmoud Hesham — Software Engineer & ML Engineer",
+        "Ali Mohamed — AI Engineer & Cybersecurity Specialist",
+        "Finalists at Damietta Hackathon & Kafr El-Sheikh Hackathon.",
+    ], ACCENT, 13.5)
+    add_card(s12, 6.8, 1.65, 5.85, 2.55, "COMMUNITY IMPACT  //  DAMANHOUR FORUM", [
+        "Public Safety: Prevents spoofed/hijacked UAV crashes in populated areas via 15s bounded mitigations.",
+        "Agri & Infrastructure (Beheira / Nile Delta): Protects licensed crop, canal, power-grid & emergency drones.",
+        "Sovereign Egyptian software compliant with Law 216/2017.",
+    ], NOMINAL, 13.5)
+    add_card(s12, 0.65, 4.45, 12.0, 2.35, "THE ASK & NEXT MILESTONE", [
+        "1. Pilot Partner: 90-day bench HIL & permitted-range flight pilot with 1 Egyptian OEM (AOI/EDEX) or MoD-licensed agri/inspection operator.",
+        "2. Hardware Testbed (~EGP 150k / $3k seed): Pixhawk flight controller + companion SBC for live bench HIL sign-off & operator interviews.",
+        "3. Data Collaboration: Permitted regional GNSS interference telemetry logs for ongoing calibration.",
+    ], WATCH, 14)
 
     prs.save(PPTX_PATH)
     print(f"Saved chart to {CHART_PATH} and 12-slide deck to {PPTX_PATH}")
