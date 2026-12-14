@@ -197,6 +197,7 @@ class DecisionEngine:
             if option_id not in valid_ids:
                 return {'error': 'invalid option'}, 400
             self.pending_decision = None
+            self._last_resolved[attack_type] = time.time()
 
         return self._execute(attack_type, option_id=option_id, auto=False), 200
 
@@ -368,9 +369,53 @@ def resolve_decision(option_id):
     return jsonify(result), code
 
 
+def _test_mode_enabled():
+    return os.environ.get('MIRSAD_TEST_MODE', '').strip() in ('1', 'true', 'yes')
+
+
+@app.route('/api/test/reset', methods=['POST'])
+def test_reset():
+    """Reset detection, replay scenario, and logs for isolated E2E tests."""
+    if not _test_mode_enabled():
+        return jsonify({'error': 'test mode is disabled'}), 403
+    attack_manager._attacks.clear()
+    if getattr(reader, 'is_replay', False):
+        reader.set_scenario('normal')
+    _reset_detection_state()
+    with engine._lock:
+        engine.countermeasure_log.clear()
+        if getattr(reader, 'is_replay', False):
+            reader.step_once()
+            engine.latest_telemetry = reader.get_telemetry()
+    return jsonify({'status': 'reset'}), 200
+
+
+@app.route('/api/test/unconnected-console-attack', methods=['POST'])
+def test_unconnected_console_attack():
+    """Register an unconnected console injector to verify clean-flight isolation."""
+    if not _test_mode_enabled():
+        return jsonify({'error': 'test mode is disabled'}), 403
+    body = request.get_json(silent=True) or {}
+    attack_name = str(body.get('attack', 'gps_spoofing'))
+
+    class _UnconnectedAttack:
+        state = 'CONNECTING'
+        last_error = None
+        connected = False
+        send_errors = 0
+
+        def is_running(self):
+            return True
+
+    attack_manager._attacks[attack_name] = _UnconnectedAttack()
+    return jsonify({'status': 'registered_unconnected', 'attack': attack_name}), 200
+
+
 # ---------------------------------------------------------------------
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='MIRSAD UAV cyber-defence dashboard')
+    parser.add_argument('--port', type=int, default=FLASK_PORT,
+                        help=f'HTTP port to bind (default {FLASK_PORT})')
     parser.add_argument('--replay', action='store_true',
                         help='stream recorded telemetry and MAVLink captures without ArduPilot SITL')
     parser.add_argument('--replay-speed', type=float, default=1.0,
@@ -392,4 +437,4 @@ if __name__ == '__main__':
 
     reader.start()
     engine.start()
-    app.run(host=FLASK_HOST, port=FLASK_PORT, debug=FLASK_DEBUG, threaded=True)
+    app.run(host=FLASK_HOST, port=args.port, debug=FLASK_DEBUG, threaded=True)

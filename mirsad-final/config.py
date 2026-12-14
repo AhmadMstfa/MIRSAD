@@ -4,6 +4,8 @@ Everything that depends on the machine, the network or the operator's taste
 lives here, so no other module has to hardcode a host, a port or a threshold.
 """
 
+import os
+
 # ---------------------------------------------------------------------
 # Connections
 # ---------------------------------------------------------------------
@@ -21,7 +23,7 @@ ATTACK_CONNECTION = 'udpin:127.0.0.1:14551'
 # Local only by default: the attack endpoints inject real MAVLink commands and
 # have no authentication. Set this to '0.0.0.0' only on a network you trust.
 FLASK_HOST = '127.0.0.1'
-FLASK_PORT = 5000
+FLASK_PORT = int(os.environ.get('MIRSAD_PORT', '5000'))
 FLASK_DEBUG = False
 
 AI_MODEL_PATH = "mirsad_ai_brain_full.pkl"
@@ -37,7 +39,7 @@ INCOMING_ROOT = "Mirsad_Data/incoming_datasets"
 # Output: written by ingest_all.py / retrain_all.py, overwritten on each run.
 PROCESSED_ROOT = "Mirsad_Data/processed"
 
-SSE_INTERVAL_SECONDS = 0.5
+SSE_INTERVAL_SECONDS = float(os.environ.get('MIRSAD_SSE_INTERVAL', '0.5'))
 
 # Delay before retrying a dropped SITL connection instead of giving up.
 MAVLINK_RECONNECT_DELAY_SECONDS = 3
@@ -47,12 +49,12 @@ MAVLINK_RECONNECT_DELAY_SECONDS = 3
 # ---------------------------------------------------------------------
 # Seconds the operator has to pick a manual response before the default
 # countermeasure fires on its own.
-DECISION_TIMEOUT_SECONDS = 15
+DECISION_TIMEOUT_SECONDS = float(os.environ.get('MIRSAD_DECISION_TIMEOUT', '15'))
 
 # After a decision is resolved for one attack type, don't open another window
 # for the same type until this many seconds pass, so a sustained attack does
 # not spam the operator.
-DECISION_COOLDOWN_SECONDS = 20
+DECISION_COOLDOWN_SECONDS = float(os.environ.get('MIRSAD_DECISION_COOLDOWN', '20'))
 
 # ---------------------------------------------------------------------
 # Rule engine thresholds (rule_engine.py): direct checks on raw fields that
